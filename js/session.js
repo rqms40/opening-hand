@@ -2,23 +2,32 @@
 import { h, rich, icon } from './dom.js';
 import { make } from './exercises.js';
 import * as store from './store.js';
+import { sound, sparksAt, sparks, calm } from './fx.js';
+
+export function soundButton() {
+  const b = h('button', { type: 'button', class: 'mute', onclick: () => { store.setSound(!store.soundOn()); draw(); sound('tap'); } });
+  const draw = () => { b.replaceChildren(icon(store.soundOn() ? 'sound' : 'mute')); b.setAttribute('aria-label', store.soundOn() ? 'Turn sound off' : 'Turn sound on'); };
+  draw();
+  return b;
+}
 
 export function session({ steps, color, onLeave, onDone, retry = true }) {
   const queue = [...steps];
   const total = steps.length;
   const missed = new Set();
-  let passed = 0, cur = null, state = 'answer';
+  let passed = 0, cur = null, state = 'answer', run = 0;
 
-  const fill = h('span', { class: 'bar-fill' });
-  const bar = h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Lesson progress', 'aria-valuemin': 0, 'aria-valuemax': total }, fill);
+  // One gem for each step. They light up as you get through the lesson.
+  const gems = steps.map(() => h('span', {}));
+  const bar = h('div', { class: 'gems', role: 'progressbar', 'aria-label': 'Lesson progress', 'aria-valuemin': 0, 'aria-valuemax': total }, gems);
   const stage = h('div', { class: 'stage' });
   const note = h('div', { class: 'note', role: 'status' });
   const go = h('button', { type: 'button', class: 'btn go', onclick: () => next() }, 'Check');
   const foot = h('div', { class: 'foot' }, h('div', { class: 'foot-in' }, note, go));
   const el = h('div', { class: 'session', 'data-color': color },
-    h('div', { class: 'top' }, h('button', { type: 'button', class: 'x', 'aria-label': 'Leave', onclick: onLeave }, icon('close')), bar), stage, foot);
+    h('div', { class: 'top' }, h('button', { type: 'button', class: 'x', 'aria-label': 'Leave', onclick: onLeave }, icon('close')), bar, soundButton()), stage, foot);
 
-  function progress() { fill.style.transform = `scaleX(${passed / total})`; bar.setAttribute('aria-valuenow', passed); }
+  function progress() { gems.forEach((g, i) => { g.className = i < passed ? 'on' : i === passed ? 'now' : ''; }); bar.setAttribute('aria-valuenow', passed); }
 
   function show() {
     const s = queue[0];
@@ -32,6 +41,9 @@ export function session({ steps, color, onLeave, onDone, retry = true }) {
     go.disabled = !cur.ready();
     go.hidden = !!cur.auto;
     progress();
+    const dealt = stage.querySelectorAll('.row-cards > *, .big-card, .land');
+    dealt.forEach((c, i) => c.style.setProperty('--i', i));
+    if (dealt.length) sound('deal', dealt.length);
     scrollTo(0, 0);
     head.focus({ preventScroll: true });
   }
@@ -46,12 +58,18 @@ export function session({ steps, color, onLeave, onDone, retry = true }) {
       cur.reveal(ok);
       state = ok ? 'right' : 'wrong';
       foot.className = `foot is-${state}`;
-      note.replaceChildren(h('strong', {}, ok ? 'That’s right' : 'Not quite'), h('p', {}, rich(why + s.why)));
+      run = ok ? run + 1 : 0;
+      note.replaceChildren(h('strong', {}, ok ? run > 2 ? `That’s right, ${run} in a row` : 'That’s right' : 'Not quite'), h('p', {}, rich(why + s.why)));
       go.hidden = false; go.disabled = false;
       go.textContent = 'Continue';
       if (ok) { if (!missed.has(s)) store.hit(s.id); passed++; progress(); }
       else { missed.add(s); store.miss(s.id); if (!retry) passed++; }
       go.focus({ preventScroll: true });
+      sound(state, run);
+      if (ok) {
+        const hits = stage.querySelectorAll('.good');
+        if (hits.length && hits.length < 5) hits.forEach(x => sparksAt(x, Math.ceil(26 / hits.length))); else sparks(innerWidth / 2, innerHeight * 0.55, 30);
+      } else if (!calm.matches) stage.animate([0, -9, 8, -5, 3, 0].map(x => ({ transform: `translateX(${x}px)` })), 340);
       return;
     }
     advance(state === 'right');

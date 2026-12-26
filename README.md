@@ -10,7 +10,14 @@ Plain HTML, CSS and JavaScript with no build step. A push to `main` publishes th
 - `js/words.js`: the word list.
 - `js/cards.js` and `img/cards/`: the cards used in the lessons, from Scryfall.
 - `js/exercises.js` and `js/session.js`: how questions work and how a lesson runs.
+- `js/world.js`: the 3D map, its camera and skies. `js/lands.js` builds the eight worlds out of simple shapes.
+- `js/hand.js`: the hand of lesson cards you play from. `js/fx.js`: sound and sparks.
+- `img/icons/`: the painted pieces on the lesson cards, rendered from the drawings in `js/dom.js`.
+- `js/vendor/`: Three.js, and how to rebuild it.
+- `style.css`: each world's colors are at the top. Its sky colors are also in `js/world.js`.
 - `sw.js`: keeps the lessons working offline.
+
+Without WebGL the map falls back to plain colored screens with the same cards. Real Magic cards are always shown whole and unchanged, as Scryfall asks, so keep effects around them and not on them.
 
 ## Preview and test
 
@@ -25,4 +32,4 @@ The test checks every answer key. For combat questions it works out the fight fr
 
 Opening Hand is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
-Card images and card data come from [Scryfall](https://scryfall.com), which doesn't run or endorse this site. The typefaces are Bowlby One and Hanken Grotesk, under the SIL Open Font License (see `fonts/`).
+Card images and card data come from [Scryfall](https://scryfall.com), which doesn't run or endorse this site. The typefaces are Grenze Gotisch and Hanken Grotesk, under the SIL Open Font License (see `fonts/`).

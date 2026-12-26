@@ -1,4 +1,5 @@
 import { cards } from './cards.js';
+import { sound } from './fx.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -41,6 +42,8 @@ const ICONS = {
   wing: '<path d="M22 3c-7 0-15 2.5-18 8.5C2.5 14.5 2 18 2 21c2-3 4.5-4 7.5-4 4 0 6-2 6.5-4h-4c4 0 7-1.5 8-4.5h-4.5C19 8 21.5 6 22 3z"/>',
   heart: '<path d="M12 21.5C5 16.5 2 12.7 2 8.7 2 5.5 4.4 3 7.3 3 9.2 3 11 4 12 5.7 13 4 14.8 3 16.7 3 19.6 3 22 5.5 22 8.7c0 4-3 7.8-10 12.8z"/>',
   stack: '<path d="M12 2l10 5-10 5L2 7zM4.3 10.6L12 14.5l7.7-3.9L22 12l-10 5-10-5zM4.3 15.6l7.7 3.9 7.7-3.9L22 17l-10 5-10-5z"/>',
+  sound: '<path d="M3 8.5h4.5L13 3.5v17l-5.5-5H3zM16 8.2l1.6-1.8a7.6 7.6 0 0 1 0 11.2L16 15.8a5.2 5.2 0 0 0 0-7.6z"/>',
+  mute: '<path d="M3 8.5h4.5L13 3.5v17l-5.5-5H3zM15.6 9.8l1.4-1.4 2 2 2-2 1.4 1.4-2 2 2 2-1.4 1.4-2-2-2 2-1.4-1.4 2-2z"/>',
   check: '<path d="M9.5 19.5L2.5 12.5 5 10l4.5 4.5L19 5l2.5 2.5z"/>',
   close: '<path d="M5.5 3.5L12 10l6.5-6.5 2 2L14 12l6.5 6.5-2 2L12 14l-6.5 6.5-2-2L10 12 3.5 5.5z"/>',
   search: '<path fill-rule="evenodd" d="M10 2.5a7.5 7.5 0 0 1 6 12l5.5 5.5-2 2L14 16.5a7.5 7.5 0 1 1-4-14zm0 2.7a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6z"/>',
@@ -48,6 +51,8 @@ const ICONS = {
   book: '<path d="M2 4.5C5.5 3 9 3.3 11.2 5v15.5C9 19 5.5 18.7 2 20zM22 4.5C18.5 3 15 3.3 12.8 5v15.5c2.2-1.5 5.7-1.8 9.2-.5z"/>',
 };
 export const icon = name => svg(ICONS[name] || ICONS.card);
+// The same drawings as painted 3D pieces, for the lesson cards.
+export const piece = name => h('img', { src: `/img/icons/${name}.webp`, alt: '', width: 320, height: 320, decoding: 'async', draggable: 'false' });
 
 // Our own drawings of the mana symbols.
 const MANA = { W: ['white', SUN], U: ['blue', DROP], B: ['black', SKULL], R: ['red', FLAME], G: ['green', TREE], C: ['colorless', '<path d="M12 2l7 10-7 10-7-10z"/>'], T: ['tap', '<path d="M4 12a8 8 0 0 1 13.5-5.8L20 3.5V11h-7.5l2.7-2.7A5 5 0 1 0 17 13h3a8 8 0 0 1-16-1z"/>'] };
@@ -82,6 +87,7 @@ export function zoom(name) {
   const back = document.activeElement;
   d.addEventListener('close', () => { d.remove(); back?.focus?.({ preventScroll: true }); });
   document.body.append(d);
+  sound('tap');
   d.showModal();
 }
 

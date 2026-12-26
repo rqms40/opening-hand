@@ -2,6 +2,7 @@
 // ready: can the answer be checked yet. check: is it right. reveal: show the right answer.
 import { cards } from './cards.js';
 import { h, rich, pip, pips, img, icon, zoom, shuffle } from './dom.js';
+import { sound } from './fx.js';
 
 const asCard = c => typeof c === 'string' ? { n: c } : c;
 const press = (el, on) => el.setAttribute('aria-pressed', String(!!on));
@@ -40,7 +41,7 @@ function learn(s) {
 function ask(s, changed) {
   let at = -1;
   const list = s.tf ? ['True', 'False'] : s.keep ? s.opts : shuffle(s.opts);
-  const btns = list.map((o, i) => h('button', { type: 'button', class: 'opt', 'aria-pressed': 'false', onclick: () => { at = i; btns.forEach((b, j) => press(b, i === j)); changed(); } }, h('span', {}, rich(o))));
+  const btns = list.map((o, i) => h('button', { type: 'button', class: 'opt', 'aria-pressed': 'false', onclick: () => { at = i; sound('tap'); btns.forEach((b, j) => press(b, i === j)); changed(); } }, h('span', {}, rich(o))));
   return {
     el: h('div', {}, s.rows && rowsView(s.rows), h('div', { class: `opts${list.length === 2 && list.every(o => o.length < 18) ? ' two' : ''}` }, btns)),
     ready: () => at >= 0, check: () => list[at] === s.opts[0], keys: btns,
@@ -51,7 +52,7 @@ function ask(s, changed) {
 function spot(s, changed) {
   let at = null;
   const parts = Object.keys(PARTS).filter(p => p !== 'pt' || cards[s.card].pt);
-  const btns = parts.map(p => place(h('button', { type: 'button', class: 'spot', 'aria-pressed': 'false', 'aria-label': PARTS[p][4], onclick: () => { at = p; btns.forEach((b, j) => press(b, parts[j] === p)); changed(); } }), p));
+  const btns = parts.map(p => place(h('button', { type: 'button', class: 'spot', 'aria-pressed': 'false', 'aria-label': PARTS[p][4], onclick: () => { at = p; sound('tap'); btns.forEach((b, j) => press(b, parts[j] === p)); changed(); } }), p));
   return {
     el: h('div', { class: 'big-card spots' }, img(s.card), btns),
     ready: () => at !== null, check: () => at === s.part,
@@ -68,9 +69,9 @@ function order(s, changed) {
   let locked = false;
   const draw = () => {
     out.replaceChildren(...s.items.map((_, i) => h('li', { class: chosen[i] ? 'full' : '' }, chosen[i]
-      ? h('button', { type: 'button', class: `opt${locked ? chosen[i] === s.items[i] ? ' good' : ' bad' : ''}`, disabled: locked, 'aria-label': `${chosen[i]}, take it back`, onclick: () => { chosen.splice(i, 1); draw(); changed(); } }, h('span', {}, chosen[i]))
+      ? h('button', { type: 'button', class: `opt${locked ? chosen[i] === s.items[i] ? ' good' : ' bad' : ''}`, disabled: locked, 'aria-label': `${chosen[i]}, take it back`, onclick: () => { sound('tap'); chosen.splice(i, 1); draw(); changed(); } }, h('span', {}, chosen[i]))
       : h('span', { class: 'slot' }))));
-    pool.replaceChildren(...mixed.filter(x => !chosen.includes(x)).map(x => h('button', { type: 'button', class: 'opt', onclick: () => { chosen.push(x); draw(); changed(); (pool.querySelector('button') || out.querySelector('button'))?.focus({ preventScroll: true }); } }, h('span', {}, x))));
+    pool.replaceChildren(...mixed.filter(x => !chosen.includes(x)).map(x => h('button', { type: 'button', class: 'opt', onclick: () => { sound('tap'); chosen.push(x); draw(); changed(); (pool.querySelector('button') || out.querySelector('button'))?.focus({ preventScroll: true }); } }, h('span', {}, x))));
   };
   draw();
   return {
@@ -90,6 +91,7 @@ function match(s, changed, submit) {
   const L = shuffle(s.pairs.map(([a], i) => make(a, 0, i)));
   const R = shuffle(s.pairs.map(([, b], i) => make(b, 1, i)));
   function tap(b) {
+    sound('tap');
     if (b.side === 0) { left = left === b ? null : b; L.forEach(x => press(x, x === left)); }
     else { right = right === b ? null : b; R.forEach(x => press(x, x === right)); }
     if (!left || !right) return;
@@ -98,6 +100,7 @@ function match(s, changed, submit) {
     press(a, false); press(c, false);
     if (a.pair === c.pair) {
       done++;
+      sound('mana');
       for (const x of [a, c]) { x.disabled = true; x.classList.add('good'); x.append(h('span', { class: 'pair', 'aria-hidden': 'true' }, String(done))); }
       say.textContent = 'That’s a pair.';
       if (done === s.pairs.length) submit(); else L.find(x => !x.disabled)?.focus({ preventScroll: true });
@@ -122,7 +125,7 @@ function pay(s, changed) {
   const on = new Set();
   const pool = h('p', { class: 'mana-pool', 'aria-live': 'polite' });
   const draw = () => { pool.replaceChildren('Your mana: ', ...(on.size ? [...on].map(i => pip(MAKES[s.lands[i]])) : ['none yet'])); };
-  const btns = s.lands.map((l, i) => h('button', { type: 'button', class: 'land', 'aria-pressed': 'false', 'aria-label': l, onclick: () => { on.has(i) ? on.delete(i) : on.add(i); press(btns[i], on.has(i)); draw(); changed(); } }, img(l, { alt: '' })));
+  const btns = s.lands.map((l, i) => h('button', { type: 'button', class: 'land', 'aria-pressed': 'false', 'aria-label': l, onclick: () => { on.has(i) ? on.delete(i) : on.add(i); sound(on.has(i) ? 'mana' : 'tap'); press(btns[i], on.has(i)); draw(); changed(); } }, img(l, { alt: '' })));
   draw();
   const result = () => payment(cards[s.card].cost, [...on].map(i => s.lands[i]));
   return {
@@ -141,6 +144,7 @@ function pick(s, changed) {
     const c = asCard(raw);
     if (r < (s.from || 0)) return viewCard(raw);
     const b = h('button', { type: 'button', class: `tile pickable${c.tapped ? ' is-tapped' : ''}`, 'aria-pressed': 'false', onclick: () => {
+      sound('tap');
       if (!s.multi) on.clear();
       on.has(i) ? on.delete(i) : on.add(i);
       none = false; sync(); changed();
@@ -149,7 +153,7 @@ function pick(s, changed) {
     btns.push(b);
     return h('div', { class: 'tile-wrap' }, b, h('button', { type: 'button', class: 'look', 'aria-label': `Look closer at ${c.n}`, onclick: () => zoom(c.n) }, icon('search')));
   };
-  const noneBtn = s.multi && h('button', { type: 'button', class: 'opt none', 'aria-pressed': 'false', onclick: () => { none = !none; on.clear(); sync(); changed(); } }, h('span', {}, 'None of them'));
+  const noneBtn = s.multi && h('button', { type: 'button', class: 'opt none', 'aria-pressed': 'false', onclick: () => { sound('tap'); none = !none; on.clear(); sync(); changed(); } }, h('span', {}, 'None of them'));
   const sync = () => { btns.forEach(b => press(b, on.has(b.idx))); if (noneBtn) press(noneBtn, none); };
   return {
     el: h('div', {}, s.side && h('div', { class: 'side-card' }, viewCard(s.side)), s.multi && h('p', { class: 'hint' }, 'Pick every one that fits.'), rowsView(s.rows, pickCard), noneBtn),
@@ -164,7 +168,7 @@ function pick(s, changed) {
 function num(s, changed) {
   let v = s.start, touched = false;
   const out = h('output', { class: 'num', 'aria-live': 'polite' }, String(v));
-  const step = d => { v = Math.max(0, Math.min(40, v + d)); touched = true; out.textContent = v; changed(); };
+  const step = d => { sound('tap'); v = Math.max(0, Math.min(40, v + d)); touched = true; out.textContent = v; changed(); };
   const minus = h('button', { type: 'button', class: 'round', 'aria-label': 'One less', onclick: () => step(-1) }, '−');
   const plus = h('button', { type: 'button', class: 'round', 'aria-label': 'One more', onclick: () => step(1) }, '+');
   return {

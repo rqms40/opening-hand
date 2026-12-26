@@ -1,12 +1,15 @@
 import { units, lessons, lessonById, stepById, questions } from './course/index.js';
 import { words } from './words.js';
-import { h, rich, icon, zoom, shuffle } from './dom.js';
-import { session } from './session.js';
+import { h, rich, icon, piece, zoom, shuffle } from './dom.js';
+import { session, soundButton } from './session.js';
+import { hand } from './hand.js';
+import { sound, sparks } from './fx.js';
 import { find } from './lookup.js';
 import * as store from './store.js';
 
-const main = document.querySelector('main');
-const COLORS = ['yellow', 'green', 'sky', 'red', 'violet', 'pink', 'blue', 'ink'];
+const main = document.querySelector('main'), root = document.documentElement;
+// One color for each world. js/world.js has the sky, style.css has the text and tables.
+const COLORS = ['gold', 'forest', 'sea', 'dusk', 'ember', 'marsh', 'storm', 'night'];
 units.forEach((u, i) => { u.color = COLORS[i]; });
 let running = null;
 
@@ -16,59 +19,136 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function lessonCard(l, extra = '') {
   const done = store.isDone(l.id);
-  return link(`#/lesson/${l.id}`, `lcard ${done ? 'is-done' : ''} ${extra}`,
-    h('span', { class: 'lcard-art', 'data-color': l.unit.color }, icon(l.icon)),
+  const c = link(`#/lesson/${l.id}`, `lcard ${done ? 'is-done' : ''} ${extra}`,
+    h('span', { class: 'lcard-art', 'data-color': l.unit.color }, piece(l.icon)),
     h('span', { class: 'lcard-title' }, l.title),
     done && h('span', { class: 'lcard-tick' }, icon('check'), h('span', { class: 'sr' }, 'Done')));
+  c.dataset.title = l.title;
+  return c;
 }
 
+/* The map */
+const canvas = document.querySelector('#sky');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let world = null, asked = false, onWorld = null;
+// The page works without the 3D map: each world keeps its color, and the cards are the same.
+async function loadWorld() {
+  if (asked) return;
+  asked = true;
+  try {
+    const { createWorld } = await import('./world.js');
+    world = createWorld(canvas, units, calm);
+    canvas.addEventListener('webglcontextlost', () => { world?.off(); world = null; document.body.classList.remove('has-world'); });
+    document.body.classList.add('has-world');
+    onWorld?.();
+  } catch { /* no WebGL, or the file didn't load */ }
+}
+const gemState = () => { const n = nextLesson(); return units.map(u => u.lessons.map(l => store.isDone(l.id) ? 1 : l === n ? 2 : 0)); };
+let near = null; // the world to come back to
+
+const go = href => { location.hash = href; };
 function home() {
   const n = nextLesson(), done = store.doneCount(), streak = store.streak();
-  const hand = lessons.filter(l => !store.isDone(l.id)).slice(0, 7);
-  const mid = (hand.length - 1) / 2;
+  const next7 = lessons.filter(l => !store.isDone(l.id)).slice(0, 7);
   const due = store.dueIds().length;
-  return h('div', {},
-    h('section', { class: `hero${hand.length ? '' : ' no-hand'}` },
-      h('div', { class: 'hero-copy' },
-        h('h1', {}, !done ? 'Learn to play Magic: The\u00a0Gathering' : n ? 'Your next lesson is in your hand' : 'You know how to play'),
-        h('p', {}, !done ? 'Short lessons with real cards, from “what’s mana?” to your first real game. Free, and there’s no account.'
-          : n ? `${done} of ${lessons.length} lessons done.${streak > 1 ? ` That’s ${streak} days in a row.` : ''}` : 'All the lessons are done. Now go and play somebody.'),
-        h('p', { class: 'hero-act' },
-          n ? link(`#/lesson/${n.id}`, 'btn', done ? `Continue: ${n.title}` : 'Start the first lesson') : link('#/first-game', 'btn', 'Open the first game guide'),
-          due > 0 && link('#/practice', 'btn quiet', `Practice ${plural(due, 'missed question')}`))),
-      hand.length > 0 && h('div', { class: 'hand', 'aria-hidden': 'true', vars: { '--n': hand.length } }, hand.map((l, i) => {
-        const c = lessonCard(l);
-        c.tabIndex = -1;
-        c.style.setProperty('--r', `${(i - mid) * 6}deg`);
-        c.style.setProperty('--y', `${(i - mid) ** 2 * 1.6}%`);
-        c.style.setProperty('--i', i);
-        return c;
-      }))),
-    units.map(u => {
-      const left = u.lessons.filter(l => !store.isDone(l.id)).length;
-      return h('section', { class: 'unit', 'data-color': u.color, id: u.id, 'aria-labelledby': `t-${u.id}` },
-        h('div', { class: 'unit-in' },
-          h('div', { class: 'unit-copy' }, h('h2', { id: `t-${u.id}` }, u.title), h('p', {}, u.blurb),
-            left ? link(`#/quiz/${u.id}`, 'plain', 'Know this already? Take the quiz') : h('p', { class: 'unit-done' }, icon('check'), 'All done')),
-          h('div', { class: `cards n${u.lessons.length}` }, u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')))));
-    }));
+  const startCard = n && next7.indexOf(n);
+  const hero = h('section', { class: 'world hero', 'data-color': 'gold' },
+    h('div', { class: 'land-copy' },
+      h('h1', {}, !done ? 'Learn to play Magic: The\u00a0Gathering' : n ? 'It’s your turn' : 'You know how to play'),
+      h('p', {}, !done ? 'Eight worlds, 37 short lessons, real cards. Start knowing nothing and finish ready for your first game. It’s free, with no account.'
+        : n ? `${done} of ${lessons.length} lessons done.${streak > 1 ? ` That’s ${streak} days in a row.` : ''}` : 'All the lessons are done. Now go and play somebody.'),
+      h('p', { class: 'land-act' },
+        n ? link(`#/lesson/${n.id}`, 'btn big', done ? `Continue: ${n.title}` : 'Play the first lesson') : link('#/first-game', 'btn big', 'Open the first game guide'),
+        due > 0 && link('#/practice', 'btn quiet', `Practice ${plural(due, 'missed question')}`))),
+    next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, hidden: true }));
+  const lands = units.map(u => {
+    const got = u.lessons.filter(l => store.isDone(l.id)).length, all = u.lessons.length;
+    const at = u.lessons.findIndex(l => !store.isDone(l.id));
+    return h('section', { class: 'world', 'data-color': u.color, id: u.id, 'aria-labelledby': `t-${u.id}` },
+      h('div', { class: 'land-copy' }, h('h2', { id: `t-${u.id}` }, u.title), h('p', {}, u.blurb),
+        got < all ? h('p', { class: 'land-act' }, got > 0 && h('span', { class: 'land-got' }, `${got} of ${all} lessons done`), link(`#/quiz/${u.id}`, 'plain', 'Know this already? Take the quiz')) : h('p', { class: 'land-got' }, icon('check'), 'All lessons done')),
+      hand(u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')), { start: Math.max(0, at), open: go }));
+  });
+  const jump = i => lands[i].scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  const rail = h('nav', { class: 'rail', 'aria-label': 'Worlds' }, units.map((u, i) => {
+    const got = u.lessons.filter(l => store.isDone(l.id)).length / u.lessons.length;
+    return h('button', { type: 'button', 'data-color': u.color, onclick: () => { sound('tap'); jump(i); } }, h('span', { class: 'chip' }, h('span', { vars: { '--got': got } })), h('span', { class: 'rail-name' }, u.title));
+  }));
+  const el = h('div', { class: 'map' }, hero, lands, rail);
+
+  const all = [hero, ...lands], copies = all.map(s => s.querySelector('.land-copy'));
+  let tops = [], tick = 0;
+  const measure = () => { tops = all.map(s => s.offsetTop); };
+  const place = jumped => {
+    tick = 0;
+    const y = scrollY; let i = 0;
+    while (i < tops.length - 1 && tops[i + 1] <= y) i++;
+    const size = (tops[i + 1] ?? tops[i] + all[i].offsetHeight) - tops[i], p = i + Math.max(0, (y - tops[i]) / size);
+    world?.go(p, jumped === true);
+    const at = Math.min(all.length - 1, Math.round(p));
+    document.body.dataset.color = all[at].dataset.color;
+    // The sky is shared, so words belong to one world at a time.
+    if (world) copies.forEach((c, k) => { const v = Math.max(0, Math.min(1, 1.35 - Math.abs(k - p) * 2.9)); c.style.opacity = v; c.style.visibility = v ? '' : 'hidden'; });
+    else copies.forEach(c => { c.style.opacity = ''; c.style.visibility = ''; });
+    [...rail.children].forEach((b, k) => { if (k === at - 1) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  };
+  const scrolled = () => { tick ||= requestAnimationFrame(place); };
+  const sized = () => { measure(); world?.resize(); place(true); };
+  onWorld = () => { world.resize(); measure(); place(true); world.gems(gemState()); world.map(); };
+  addEventListener('scroll', scrolled, { passive: true });
+  addEventListener('resize', sized);
+  // Move the mouse to look around. Drag a world to turn it.
+  let held = null;
+  el.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    world?.pointer(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
+    if (held !== null) { world?.turn(e.clientX - held); held = e.clientX; }
+  });
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && e.target.classList.contains('world')) { held = e.clientX; el.classList.add('turning'); e.preventDefault(); } });
+  const free = () => { held = null; el.classList.remove('turning'); };
+  addEventListener('pointerup', free);
+  leave = () => { removeEventListener('scroll', scrolled); removeEventListener('resize', sized); removeEventListener('pointerup', free); onWorld = null; world?.off(); };
+  ready = () => {
+    measure();
+    if (near !== null) { scrollTo(0, tops[near + 1]); near = null; }
+    // Snap to worlds only once the page is in place, or the browser snaps to the footer while loading.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (el.isConnected) root.classList.add('snap'); }));
+    if (world) onWorld(); else { place(true); loadWorld(); }
+  };
+  return el;
 }
+let leave = null, ready = null;
 
 function start(opts) {
   running?.stop();
   running = session(opts);
   document.body.classList.add('in-session');
+  document.body.dataset.color = opts.color;
   return running.el;
 }
 
-function finishView({ title, text, lesson, actions }) {
+function finishView({ title, text, lesson, unit = lesson?.unit, won = true, actions }) {
   const n = nextLesson();
   running?.stop(); running = null;
-  const flip = lesson && h('div', { class: 'flip', 'aria-hidden': 'true' }, h('div', { class: 'flip-in' }, h('div', { class: 'flip-back' }, icon('hand')), h('div', { class: 'flip-front' }, lessonCard(lesson))));
+  const i = unit ? units.indexOf(unit) : -1;
+  if (i >= 0) near = i;
+  // The world you just played in comes back, and the gem you earned lights up on its card.
+  const show = i >= 0 && won && world;
+  const flip = lesson && !show && h('div', { class: 'flip', 'aria-hidden': 'true' }, h('div', { class: 'flip-in' }, h('div', { class: 'flip-back' }, icon('hand')), h('div', { class: 'flip-front' }, lessonCard(lesson))));
   if (flip) flip.querySelector('a').tabIndex = -1;
-  const el = h('div', { class: 'finish', 'data-color': lesson?.unit.color || 'violet' }, flip, h('h1', { tabindex: '-1' }, title), h('p', {}, text),
-    h('p', { class: 'finish-act' }, actions || [n && link(`#/lesson/${n.id}`, 'btn', `Next: ${n.title}`), link('#/', `btn${n ? ' quiet' : ''}`, 'Back to the course')]));
+  const el = h('div', { class: `finish${show ? ' over-world' : ''}`, 'data-color': unit?.color || 'marsh' }, flip, h('div', { class: 'finish-box' }, h('h1', { tabindex: '-1' }, title), h('p', {}, text),
+    h('p', { class: 'finish-act' }, actions || [n && link(`#/lesson/${n.id}`, 'btn big', `Next: ${n.title}`), link('#/', `btn${n ? ' quiet' : ' big'}`, 'Back to the map')])));
+  document.body.classList.toggle('on-map', !!show);
+  document.body.dataset.color = unit?.color || 'marsh';
   main.replaceChildren(el);
+  if (show) {
+    const sized = () => world?.resize();
+    addEventListener('resize', sized);
+    leave = () => { removeEventListener('resize', sized); world?.off(); };
+    world.resize(); world.gems(gemState());
+    world.finish(i, lesson ? [unit.lessons.indexOf(lesson)] : unit.lessons.map((_, k) => k));
+  }
+  if (won) { sound('win'); sparks(innerWidth * 0.3, innerHeight * 0.5, 40, 1.15); sparks(innerWidth * 0.7, innerHeight * 0.5, 40, 1.15); }
   scrollTo(0, 0);
   el.querySelector('h1').focus({ preventScroll: true });
 }
@@ -78,11 +158,11 @@ function lessonPage(id) {
   if (!l) return missing();
   document.title = `${l.title} | Opening Hand`;
   return start({
-    steps: l.steps, color: l.unit.color, onLeave: () => { location.hash = '#/'; },
+    steps: l.steps, color: l.unit.color, onLeave: () => { near = units.indexOf(l.unit); location.hash = '#/'; },
     onDone: ({ missed, asked }) => {
       store.finish([id]);
-      const s = store.streak();
-      finishView({ lesson: l, title: `${l.title}: done`, text: `${missed ? `${asked - missed} of ${asked} right the first time. The ones you missed will be waiting in Practice.` : `All ${asked} right the first time.`}${s > 1 ? ` ${s} days in a row.` : ''}` });
+      const s = store.streak(), whole = l.unit.lessons.every(x => store.isDone(x.id));
+      finishView({ lesson: l, title: whole ? `${l.unit.title}: complete` : `${l.title}: done`, text: `${missed ? `${asked - missed} of ${asked} right the first time. The ones you missed will be waiting in Practice.` : `All ${asked} right the first time.`}${s > 1 ? ` ${s} days in a row.` : ''}` });
     },
   });
 }
@@ -94,12 +174,12 @@ function quizPage(id) {
   // Take two questions from each lesson so the whole unit is covered.
   const steps = shuffle(u.lessons.flatMap(l => shuffle(l.steps.filter(s => s.t !== 'learn')).slice(0, 2)));
   return start({
-    steps, color: u.color, retry: false, onLeave: () => { location.hash = '#/'; },
+    steps, color: u.color, retry: false, onLeave: () => { near = units.indexOf(u); location.hash = '#/'; },
     onDone: ({ missed, asked }) => {
       const pass = missed <= 1;
       if (pass) store.finish(u.lessons.map(l => l.id)); else store.touchDay();
-      finishView(pass ? { title: `You know this one`, text: `${asked - missed} of ${asked} right. “${u.title}” is marked as done.` }
-        : { title: 'Worth a closer look', text: `${asked - missed} of ${asked} right. You can miss one and still pass. The lessons cover all of it.`, actions: [link(`#/lesson/${(u.lessons.find(l => !store.isDone(l.id)) || u.lessons[0]).id}`, 'btn', `Start “${u.title}”`), link('#/', 'btn quiet', 'Back to the course')] });
+      finishView(pass ? { unit: u, title: 'You know this one', text: `${asked - missed} of ${asked} right. “${u.title}” is marked as done.` }
+        : { unit: u, won: false, title: 'Worth a closer look', text: `${asked - missed} of ${asked} right. You can miss one and still pass. The lessons cover all of it.`, actions: [link(`#/lesson/${(u.lessons.find(l => !store.isDone(l.id)) || u.lessons[0]).id}`, 'btn', `Start “${u.title}”`), link('#/', 'btn quiet', 'Back to the map')] });
     },
   });
 }
@@ -113,8 +193,8 @@ function practicePage(kind) {
     if (!steps.length) { location.hash = '#/practice'; return h('div'); }
     document.title = 'Practice | Opening Hand';
     return start({
-      steps, color: 'violet', onLeave: () => { location.hash = '#/practice'; },
-      onDone: ({ missed: m, asked }) => { store.touchDay(); finishView({ title: 'Practice done', text: `${asked - m} of ${asked} right the first time.`, actions: [link('#/practice', 'btn', 'Back to Practice'), link('#/', 'btn quiet', 'Back to the course')] }); },
+      steps, color: 'dusk', onLeave: () => { location.hash = '#/practice'; },
+      onDone: ({ missed: m, asked }) => { store.touchDay(); finishView({ title: 'Practice done', text: `${asked - m} of ${asked} right the first time.`, actions: [link('#/practice', 'btn', 'Back to Practice'), link('#/', 'btn quiet', 'Back to the map')] }); },
     });
   }
   const due = store.dueIds().length, waiting = store.missedIds().length;
@@ -185,26 +265,43 @@ function guidePage() {
     h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { GUIDE.forEach(([, items], g) => items.forEach((_, i) => store.setChecked(`${g}-${i}`, false))); route(); } }, 'Clear the ticks')));
 }
 
-const missing = () => h('div', { class: 'page' }, h('h1', {}, 'That page isn’t here'), h('p', {}, link('#/', 'btn', 'Go to the course')));
+const missing = () => h('div', { class: 'page' }, h('h1', {}, 'That page isn’t here'), h('p', {}, link('#/', 'btn', 'Go to the map')));
 
 document.querySelector('#skip').addEventListener('click', () => { const t = main.querySelector('h1'); t.tabIndex = -1; t.focus(); });
 
 let first = true;
+const PAGE_COLORS = { practice: 'dusk', words: 'sea', lookup: 'forest', 'first-game': 'night' };
 function route() {
   running?.stop(); running = null;
+  root.classList.remove('snap');
+  leave?.(); leave = ready = null;
   document.body.classList.remove('in-session');
   document.title = 'Opening Hand: learn to play Magic: The Gathering';
   const [, page = '', a, b] = location.hash.split('/');
   const el = page === '' ? home() : page === 'lesson' ? lessonPage(`${a}/${b}`) : page === 'quiz' ? quizPage(a)
     : page === 'practice' ? practicePage(a) : page === 'words' ? wordsPage() : page === 'lookup' ? lookupPage() : page === 'first-game' ? guidePage() : missing();
   main.replaceChildren(el);
-  document.querySelectorAll('nav a').forEach(x => { if (x.getAttribute('href') === `#/${page}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-  scrollTo(0, 0);
+  document.body.classList.toggle('on-map', page === '');
+  if (!running && page !== '') document.body.dataset.color = PAGE_COLORS[page] || 'gold';
+  document.querySelectorAll('.site nav a').forEach(x => { if (x.getAttribute('href') === `#/${page}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  if (near === null || page !== '') scrollTo(0, 0);
+  ready?.();
+  hud();
   if (!first) { const t = main.querySelector('h1'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
   first = false;
   if (page === 'lesson') warm();
+  // Get the map ready while somebody is in a lesson, so it's there when they finish.
+  if (running) setTimeout(loadWorld, 1500);
 }
 addEventListener('hashchange', route);
+
+// Lessons done, days in a row, and the sound switch
+function hud() {
+  const s = store.streak();
+  document.querySelector('#hud').replaceChildren(...[
+    h('span', { class: 'stat', title: 'Lessons done' }, icon('gem'), h('b', {}, String(store.doneCount())), h('span', { class: 'sr' }, plural(store.doneCount(), 'lesson done', 'lessons done'))),
+    s > 0 && h('span', { class: 'stat', title: 'Days in a row' }, icon('flame'), h('b', {}, String(s)), h('span', { class: 'sr' }, plural(s, 'day', 'days in a row'))), soundButton()].filter(Boolean));
+}
 
 document.querySelector('#reset').addEventListener('click', () => {
   if (confirm('Erase your progress on this device? This can’t be undone.')) { store.reset(); location.hash = '#/'; route(); }
