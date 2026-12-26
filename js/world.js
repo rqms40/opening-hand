@@ -163,7 +163,7 @@ export function createWorld(canvas, units, still) {
   motes.frustumCulled = false;
   scene.add(motes);
 
-  let W = 1, H = 1, mode = 'map', target = 0, p = 0, spin = 0, spinV = 0, px = 0, py = 0, mx = 0, my = 0, focus = null, raf = 0, last = 0, born = 0, dpr = Math.min(devicePixelRatio || 1, 1.75), slow = 0, frames = 0;
+  let lean = 0, tilt = 0, W = 1, H = 1, mode = 'map', target = 0, p = 0, spin = 0, spinV = 0, px = 0, py = 0, mx = 0, my = 0, focus = null, raf = 0, last = 0, born = 0, dpr = Math.min(devicePixelRatio || 1, 1.75), slow = 0, frames = 0;
   const from = new T.Vector3(), to = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), tmp = new T.Color();
 
   function resize() {
@@ -177,7 +177,7 @@ export function createWorld(canvas, units, still) {
   // Where the camera stands. 0 is the opening view, 1 to 8 are the worlds.
   function stand(k, out, look) {
     const i = clamp(k - 1, 0, lands.length - 1), g = lands[i].g.position, tall = W / H < 0.9;
-    const d = tall ? 1.8 + Math.max(0, 0.5 - W / H) * 2.6 : 1.2;
+    const d = tall ? 1.8 + Math.max(0, 0.5 - W / H) * 2.6 : 1.2 + Math.max(0, 1.5 - W / H) * 0.6;
     if (k === 0) { out.set(g.x - 1.5, g.y + 13.4 * d, g.z + 21 * d); look.set(g.x + 0.6, g.y + 0.6, g.z - 2.2); return; }
     out.set(g.x, g.y + 13.2 * d, g.z + 19 * d); look.set(g.x, g.y + 0.9, g.z - 0.5);
   }
@@ -190,7 +190,7 @@ export function createWorld(canvas, units, still) {
     if (!still && ++frames > 20 && frames < 200) { slow += dt > 0.03 ? 1 : 0; if (frames % 60 === 0) { if (slow > 25 && dpr > 1) { dpr = Math.max(1, dpr * 0.7); resize(); } slow = 0; } }
     const fin = mode === 'finish';
     const goal = fin ? focus.i + 1 : target;
-    p = still || fin ? goal : p + (goal - p) * (1 - Math.exp(-dt * 6));
+    p = still || fin ? goal : p + (goal - p) * (1 - Math.exp(-dt * 4.2));
     if (Math.abs(goal - p) < 0.0005) p = goal;
     const k0 = Math.floor(p), t = ease(p - k0), tall = W / H < 0.9;
     stand(k0, from, a); stand(Math.min(k0 + 1, lands.length), to, b);
@@ -203,8 +203,10 @@ export function createWorld(canvas, units, still) {
     cam.lookAt(a);
     cam.aspect = W / H;
     // Leave room for the words: on wide screens the world sits to the right, on phones it sits in the middle.
-    const sx = fin ? (tall ? 0 : 0) : tall ? 0 : clamp((W - 700) / 5200, 0.03, 0.155) + 0.055 * (1 - Math.min(1, p)), sy = fin ? (tall ? 0.13 : 0.13) : tall ? -0.015 : 0.095;
-    cam.setViewOffset(W, H, -sx * W, sy * H, W, H);
+    const sx = fin ? (tall ? 0 : 0) : tall ? 0 : clamp((W - 560) / 4200, 0.03, 0.155) + 0.055 * (1 - Math.min(1, p)), sy = fin ? (tall ? 0.13 : 0.13) : tall ? -0.015 - 0.04 * (1 - Math.min(1, p)) : 0.095;
+    // Lean a little with the scroll, before the camera takes off.
+    tilt += (lean - tilt) * (still ? 1 : 1 - Math.exp(-dt * 10));
+    cam.setViewOffset(W, H, -sx * W, (sy + (fin ? 0 : tilt * 0.05)) * H, W, H);
 
     const lo = looks[clamp(k0 - 1, 0, 7)], hi = looks[clamp(k0, 0, 7)], m = k0 === 0 ? 0 : clamp((t - 0.25) * 2, 0, 1);
     const mixc = (out, key2) => out.copy(lo[key2]).lerp(hi[key2], m);
@@ -218,7 +220,7 @@ export function createWorld(canvas, units, still) {
       // On phones there's only room for one world at a time, so the next one grows as you scroll to it.
       const size = tall && !fin && d > 0 ? ease(clamp(2 - d * 2, 0, 1)) : 1;
       l.g.scale.setScalar(Math.max(0.001, p < 0.5 && i === 0 ? 1 : size));
-      l.g.visible = size > 0 || (i === 0 && p < 1) ? d > -1.2 && d < (p < 1 ? 4.4 : 2.6) && (!fin || i === focus.i) : false;
+      l.g.visible = size > 0 || (i === 0 && p < 1) ? d > -1.2 && d < 2.4 && (!fin || i === focus.i) : false;
       if (Math.abs(ahead) < 0.55 && p > 0.45) l.seen = true;
       // On the opening view the worlds pop up one after another. After that, each one folds flat and waits for you to arrive.
       const want = p < 0.45 ? now - born > 250 + i * 260 : l.seen || i < near;
@@ -249,7 +251,7 @@ export function createWorld(canvas, units, still) {
   const pub = {
     resize,
     // 0 is the opening view, then one step for each world.
-    go(v, jump) { target = clamp(v, 0, lands.length); if (jump) p = target; if (still) wake(); },
+    go(v, jump, l = 0) { target = clamp(v, 0, lands.length); lean = l; if (jump) p = target; if (still) wake(); },
     // state: 1 for a finished lesson, 2 for the next one, 0 for the rest
     gems(state) { state.forEach((row, i) => row.forEach((v, k) => { const g = lands[i].gems[k]; g.target = v; if (!born) g.on = v === 2 ? 0.3 : v; })); if (still) wake(); },
     map() { mode = 'map'; focus = null; if (!born) born = performance.now(); wake(); },

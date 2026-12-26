@@ -7,7 +7,7 @@ import { sound, sparks } from './fx.js';
 import { find } from './lookup.js';
 import * as store from './store.js';
 
-const main = document.querySelector('main'), root = document.documentElement;
+const main = document.querySelector('main');
 // One color for each world. js/world.js has the sky, style.css has the text and tables.
 const COLORS = ['gold', 'forest', 'sea', 'dusk', 'ember', 'marsh', 'storm', 'night'];
 units.forEach((u, i) => { u.color = COLORS[i]; });
@@ -52,7 +52,8 @@ function home() {
   const next7 = lessons.filter(l => !store.isDone(l.id)).slice(0, 7);
   const due = store.dueIds().length;
   const startCard = n && next7.indexOf(n);
-  const hero = h('section', { class: 'world hero', 'data-color': 'gold' },
+  const nextButton = i => i < units.length && h('button', { type: 'button', class: 'next-world', 'aria-label': `Next world: ${units[i].title}`, 'data-color': units[i].color, onclick: () => { sound('tap'); jump(i); } }, h('span', { class: 'chip' }), h('span', {}, h('small', {}, i ? 'Next world' : 'First world'), units[i].title), icon('down'));
+  const hero = h('section', { class: 'world hero', 'data-color': 'gold' }, h('div', { class: 'scene' },
     h('div', { class: 'land-copy' },
       h('h1', {}, !done ? 'Learn to play Magic: The\u00a0Gathering' : n ? 'It’s your turn' : 'You know how to play'),
       h('p', {}, !done ? 'Eight worlds, 37 short lessons, real cards. Start knowing nothing and finish ready for your first game. It’s free, with no account.'
@@ -60,41 +61,46 @@ function home() {
       h('p', { class: 'land-act' },
         n ? link(`#/lesson/${n.id}`, 'btn big', done ? `Continue: ${n.title}` : 'Play the first lesson') : link('#/first-game', 'btn big', 'Open the first game guide'),
         due > 0 && link('#/practice', 'btn quiet', `Practice ${plural(due, 'missed question')}`))),
-    next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, hidden: true }));
-  const lands = units.map(u => {
+    next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, hidden: true }), nextButton(0)));
+  const lands = units.map((u, i) => {
     const got = u.lessons.filter(l => store.isDone(l.id)).length, all = u.lessons.length;
     const at = u.lessons.findIndex(l => !store.isDone(l.id));
-    return h('section', { class: 'world', 'data-color': u.color, id: u.id, 'aria-labelledby': `t-${u.id}` },
+    return h('section', { class: 'world', 'data-color': u.color, id: u.id, 'aria-labelledby': `t-${u.id}` }, h('div', { class: 'scene' },
       h('div', { class: 'land-copy' }, h('h2', { id: `t-${u.id}` }, u.title), h('p', {}, u.blurb),
         got < all ? h('p', { class: 'land-act' }, got > 0 && h('span', { class: 'land-got' }, `${got} of ${all} lessons done`), link(`#/quiz/${u.id}`, 'plain', 'Know this already? Take the quiz')) : h('p', { class: 'land-got' }, icon('check'), 'All lessons done')),
-      hand(u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')), { start: Math.max(0, at), open: go }));
+      hand(u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')), { start: Math.max(0, at), open: go }), nextButton(i + 1)));
   });
-  const jump = i => lands[i].scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  // The page jumps and the camera does the flying.
+  const jump = i => scrollTo({ top: lands[i].offsetTop, behavior: 'instant' });
   const rail = h('nav', { class: 'rail', 'aria-label': 'Worlds' }, units.map((u, i) => {
     const got = u.lessons.filter(l => store.isDone(l.id)).length / u.lessons.length;
     return h('button', { type: 'button', 'data-color': u.color, onclick: () => { sound('tap'); jump(i); } }, h('span', { class: 'chip' }, h('span', { vars: { '--got': got } })), h('span', { class: 'rail-name' }, u.title));
   }));
   const el = h('div', { class: 'map' }, hero, lands, rail);
 
-  const all = [hero, ...lands], copies = all.map(s => s.querySelector('.land-copy'));
-  let tops = [], tick = 0;
+  const all = [hero, ...lands];
+  let tops = [], tick = 0, at = -1;
   const measure = () => { tops = all.map(s => s.offsetTop); };
+  // Scrolling picks a world. Only one scene is on screen at a time, so every resting point is a finished picture.
   const place = jumped => {
     tick = 0;
     const y = scrollY; let i = 0;
     while (i < tops.length - 1 && tops[i + 1] <= y) i++;
     const size = (tops[i + 1] ?? tops[i] + all[i].offsetHeight) - tops[i], p = i + Math.max(0, (y - tops[i]) / size);
-    world?.go(p, jumped === true);
-    const at = Math.min(all.length - 1, Math.round(p));
+    const now = Math.min(all.length - 1, Math.round(p)), lean = Math.max(-0.5, Math.min(0.5, p - now));
+    el.style.setProperty('--lean', lean);
+    world?.go(now, jumped === true, lean);
+    if (now === at) return;
+    at = now;
+    all.forEach((s, k) => { s.classList.toggle('on', k === at); s.classList.toggle('past', k < at); });
     document.body.dataset.color = all[at].dataset.color;
-    // The sky is shared, so words belong to one world at a time.
-    if (world) copies.forEach((c, k) => { const v = Math.max(0, Math.min(1, 1.35 - Math.abs(k - p) * 2.9)); c.style.opacity = v; c.style.visibility = v ? '' : 'hidden'; });
-    else copies.forEach(c => { c.style.opacity = ''; c.style.visibility = ''; });
     [...rail.children].forEach((b, k) => { if (k === at - 1) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
   };
   const scrolled = () => { tick ||= requestAnimationFrame(place); };
-  const sized = () => { measure(); world?.resize(); place(true); };
+  const sized = () => { measure(); world?.resize(); place(); };
   onWorld = () => { world.resize(); measure(); place(true); world.gems(gemState()); world.map(); };
+  // Tabbing to a card in another world takes you there.
+  el.addEventListener('focusin', e => { const k = all.indexOf(e.target.closest('.world')); if (k >= 0 && k !== at) scrollTo({ top: tops[k], behavior: 'instant' }); });
   addEventListener('scroll', scrolled, { passive: true });
   addEventListener('resize', sized);
   // Move the mouse to look around. Drag a world to turn it.
@@ -104,15 +110,13 @@ function home() {
     world?.pointer(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
     if (held !== null) { world?.turn(e.clientX - held); held = e.clientX; }
   });
-  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && e.target.classList.contains('world')) { held = e.clientX; el.classList.add('turning'); e.preventDefault(); } });
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && e.target.classList.contains('scene')) { held = e.clientX; el.classList.add('turning'); e.preventDefault(); } });
   const free = () => { held = null; el.classList.remove('turning'); };
   addEventListener('pointerup', free);
   leave = () => { removeEventListener('scroll', scrolled); removeEventListener('resize', sized); removeEventListener('pointerup', free); onWorld = null; world?.off(); };
   ready = () => {
     measure();
     if (near !== null) { scrollTo(0, tops[near + 1]); near = null; }
-    // Snap to worlds only once the page is in place, or the browser snaps to the footer while loading.
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (el.isConnected) root.classList.add('snap'); }));
     if (world) onWorld(); else { place(true); loadWorld(); }
   };
   return el;
@@ -273,7 +277,6 @@ let first = true;
 const PAGE_COLORS = { practice: 'dusk', words: 'sea', lookup: 'forest', 'first-game': 'night' };
 function route() {
   running?.stop(); running = null;
-  root.classList.remove('snap');
   leave?.(); leave = ready = null;
   document.body.classList.remove('in-session');
   document.title = 'Opening Hand: learn to play Magic: The Gathering';
@@ -287,7 +290,7 @@ function route() {
   if (near === null || page !== '') scrollTo(0, 0);
   ready?.();
   hud();
-  if (!first) { const t = main.querySelector('h1'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
+  if (!first) { const t = main.querySelector('.on h1, .on h2') || main.querySelector('h1'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
   first = false;
   if (page === 'lesson') warm();
   // Get the map ready while somebody is in a lesson, so it's there when they finish.

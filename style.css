@@ -6,6 +6,7 @@
   --yes: #0b7a45; --yes-bg: #d9f7e4; --no: #cf2716; --no-bg: #ffe3dc;
   --display: Gotisch, 'Palatino Linotype', Georgia, serif;
   --snap: cubic-bezier(.2, 1.3, .4, 1);
+  --edge: clamp(1.25rem, 4.2vw, 5rem);
   color-scheme: light;
 }
 /* One set of colors for each world. top and low are the sky, mat is the table you play on. */
@@ -20,15 +21,14 @@
 [data-color=forest], [data-color=ember], [data-color=marsh], [data-color=storm], [data-color=night] { --on: #fff; --btn: #ffd23f; --btn-on: var(--ink); --btn-edge: #b97800; --ray: rgb(0 0 0 / .1); }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: #140b3d; scroll-snap-type: none; }
+html { -webkit-text-size-adjust: 100%; background: #140b3d; }
 html:has(body.on-map) { scrollbar-width: none; }
-html.snap { scroll-snap-type: y proximity; }
 body { margin: 0; color: var(--on); background: radial-gradient(120vmax 90vmax at 50% 0, var(--mat), var(--mat2)) fixed; font: 500 1.0625rem/1.5 Hanken, system-ui, sans-serif; min-height: 100dvh; display: flex; flex-direction: column; }
 body.on-map { background: linear-gradient(var(--top) 35%, var(--low)) fixed; }
 main { flex: 1; display: flex; flex-direction: column; position: relative; z-index: 1; }
 main > * { flex: 1; }
 h1, h2 { font-family: var(--display); font-weight: 800; line-height: .92; margin: 0; text-wrap: balance; letter-spacing: -.005em; }
-h1:focus { outline: none; }
+h1:focus, h2:focus { outline: none; }
 p { margin: 0; text-wrap: pretty; }
 a { color: inherit; }
 img { display: block; max-width: 100%; height: auto; }
@@ -54,7 +54,8 @@ svg { display: block; fill: currentColor; width: 1.25em; height: 1.25em; }
 /* Header */
 .site { position: relative; z-index: 4; }
 .on-map .site { position: fixed; inset: 0 0 auto; }
-.site-in { max-width: 90rem; margin: auto; padding: .9rem clamp(1rem, 3vw, 2.5rem); display: flex; align-items: center; gap: 1rem; }
+.site-in { padding: 1.1rem var(--edge); display: flex; align-items: center; gap: 1rem; }
+.on-map .mark { transition: color .4s .15s; }
 .mark { font: 800 1.75rem/1 var(--display); text-decoration: none; display: flex; align-items: center; gap: .6rem; white-space: nowrap; margin-right: auto; }
 .mark img { width: 40px; height: 40px; }
 .bar { display: flex; align-items: center; gap: .4rem; background: #fff; color: var(--ink); --on: var(--ink); --btn: var(--ink); --btn-on: #fff; border-radius: 18px; padding: .3rem .4rem; box-shadow: 0 4px 0 rgb(29 16 56 / .28); }
@@ -75,13 +76,22 @@ svg { display: block; fill: currentColor; width: 1.25em; height: 1.25em; }
 #sky { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100lvh; display: none; z-index: 0; }
 .has-world.on-map #sky { display: block; animation: appear .7s both; }
 @keyframes appear { from { opacity: 0; } }
-.world { position: relative; min-height: 100vh; min-height: 100svh; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: space-between; overflow: clip; color: var(--on); padding: 6rem clamp(1.25rem, 5vw, 5rem) 0; }
-body:not(.has-world) .world { background: linear-gradient(var(--top) 35%, var(--low)); }
-@media (hover: hover) { .has-world .world { cursor: grab; } .has-world .turning .world { cursor: grabbing; } }
-.land-copy { max-width: 25rem; display: grid; gap: 1rem; margin-block: auto; justify-items: start; cursor: auto; }
+.world { height: 85vh; height: 85svh; }
+.world:last-of-type { height: 100vh; height: 100svh; }
+.scene { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; color: var(--on); padding: 6rem var(--edge) 0; pointer-events: none; }
+.on .scene { pointer-events: auto; z-index: 2; }
+/* Words swap in place. Cards drop off the bottom of the screen, and the next hand is dealt. */
+.land-copy, .next-world, .scene .hand-play { opacity: 0; transition: opacity .16s, translate .3s ease-in; }
+.land-copy { translate: 0 2.5rem; }
+.past .land-copy { translate: 0 -2.5rem; }
+.next-world { translate: 1.5rem 0; }
+.on .land-copy, .on .next-world, .on .hand-play { opacity: 1; translate: 0 calc(var(--lean, 0) * -2rem); transition: opacity .3s .3s, translate .5s .3s cubic-bezier(.2, .9, .3, 1); }
+.on .next-world, .on .hand-play { translate: none; }
+@media (hover: hover) { .has-world .scene { cursor: grab; } .has-world .turning .scene { cursor: grabbing; } }
+.land-copy { max-width: min(38rem, 42vw); display: grid; gap: 1rem; margin-block: auto; justify-items: start; cursor: auto; }
 .world h1 { font-size: min(7.6vw, 15vh, 8.5rem); line-height: .8; font-weight: 900; margin-left: -.03em; }
 .world h2 { font-size: min(7.6vw, 15vh, 7.75rem); line-height: .8; font-weight: 900; margin-left: -.03em; }
-.land-copy > p { font-size: 1.2rem; line-height: 1.45; font-weight: 550; }
+.land-copy > p { max-width: 25rem; font-size: 1.2rem; line-height: 1.45; font-weight: 550; }
 .land-act { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin-top: .4rem; }
 .land-got { display: inline-flex; gap: .5rem; align-items: center; font-weight: 750; }
 .land-act .land-got { font-size: 1.0625rem; }
@@ -90,14 +100,13 @@ body:not(.has-world) .world { background: linear-gradient(var(--top) 35%, var(--
 .hand { --w: min(10rem, 11.2vw, 20.5vh); position: relative; z-index: 2; display: grid; justify-items: center; margin-inline: auto; padding-bottom: 1.6rem; cursor: auto; }
 .hand-play { display: none; }
 .fan { display: flex; justify-content: center; perspective: 70rem; }
-.fan .lcard { width: var(--w); flex: none; margin: 0 calc(var(--w) * -.045); transform-origin: 50% 130%; transform: translate(var(--dx, 0), var(--dy, 0)) translateY(var(--y)) rotate(var(--r)); transition: transform .28s var(--snap); touch-action: pan-y; -webkit-user-drag: none; user-select: none; }
+.fan .lcard { width: var(--w); flex: none; margin: 0 calc(var(--w) * -.045); transform-origin: 50% 130%; transform: translate(var(--dx, 0), var(--dy, 0)) translateY(var(--y)) rotate(var(--r)); translate: 0 70vh; transition: transform .28s var(--snap), translate .28s cubic-bezier(.6, 0, .9, .5) calc(var(--i) * 18ms); touch-action: pan-y; -webkit-user-drag: none; user-select: none; }
+.on .fan .lcard { translate: 0 0; transition: transform .28s var(--snap), translate .55s cubic-bezier(.2, 1.15, .4, 1) calc(.28s + var(--i) * 50ms); }
 .fan .lcard:hover, .fan .lcard:focus-visible { transform: translate(var(--dx, 0), var(--dy, 0)) translateY(-15%) scale(1.13) rotateX(var(--ty, 0deg)) rotateY(var(--tx, 0deg)); z-index: 3; }
-.fan .lcard.drag { transition: none; cursor: grabbing; transform: translate(var(--dx), var(--dy)) scale(1.1); z-index: 5; }
+.on .fan .lcard.drag { transition: none; cursor: grabbing; transform: translate(var(--dx), var(--dy)) scale(1.1); z-index: 5; }
 .fan .lcard.ready { box-shadow: 0 0 0 5px #ffd23f, 0 1.6rem 2.2rem rgb(20 8 60 / .45); }
 .fan .played { visibility: hidden; }
 .hero .hand { margin-bottom: calc(var(--w) * -.5); }
-.hero .fan .lcard { animation: deal .6s var(--snap) calc(var(--i) * 65ms + .35s) backwards; }
-@keyframes deal { from { transform: translateY(150%) rotate(0); } }
 
 .lcard { position: relative; display: flex; flex-direction: column; aspect-ratio: 5 / 7; background: var(--paper); color: var(--ink); border-radius: 13px; padding: .42rem; text-decoration: none; cursor: pointer; box-shadow: 0 3px 0 #b7acd6, 0 .7rem 1.1rem rgb(20 8 60 / .28); }
 .lcard:focus-visible { outline: 4px solid var(--ink); outline-offset: 2px; border-radius: 13px; }
@@ -115,7 +124,12 @@ body:not(.has-world) .world { background: linear-gradient(var(--top) 35%, var(--
 .sparks { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
 
 /* Jump between worlds */
-.rail { position: fixed; z-index: 3; right: clamp(.4rem, 1.4vw, 1.4rem); top: 50%; translate: 0 -50%; display: grid; gap: .15rem; transition: opacity .3s; }
+.next-world { position: absolute; z-index: 3; right: var(--edge); bottom: 1.6rem; display: flex; align-items: center; gap: .8rem; padding: .5rem 1rem .55rem .8rem; border: 0; border-radius: 16px; background: #fff; color: var(--ink); box-shadow: 0 5px 0 rgb(29 16 56 / .3); font-weight: 750; font-size: 1.1rem; line-height: 1.15; text-align: left; }
+.next-world small { display: block; font-size: .95rem; font-weight: 550; color: var(--soft); }
+.next-world .chip { flex: none; border-color: var(--line); box-shadow: none; }
+.next-world:hover svg { translate: 0 3px; }
+.next-world svg { transition: translate .2s; }
+.rail { position: fixed; z-index: 3; right: max(.2rem, calc(var(--edge) / 2 - 1.45rem)); top: 50%; translate: 0 -50%; display: grid; gap: .15rem; transition: opacity .3s; }
 .rail button { position: relative; background: none; border: 0; width: 2.9rem; height: 2.9rem; display: grid; place-items: center; padding: 0; }
 .chip { position: relative; overflow: hidden; width: 1.35rem; height: 1.85rem; border-radius: 5px; border: 3px solid #fff; background: linear-gradient(var(--art), var(--art2)); box-shadow: 0 2px 0 rgb(29 16 56 / .5); transition: scale .25s var(--snap); }
 .chip span { position: absolute; inset: 0; background: #ffd23f; transform-origin: bottom; transform: scaleY(var(--got)); }
@@ -338,8 +352,7 @@ input[type=search]:focus-visible { outline: 4px solid var(--btn); outline-offset
 .pips { display: inline-flex; gap: .2rem; }
 
 footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --on: #fff; font-size: .97rem; }
-.on-map footer { scroll-snap-align: end; }
-.foot-site { max-width: 90rem; margin: auto; padding: 2.5rem clamp(1rem, 3vw, 2.5rem); display: grid; gap: 1.1rem; }
+.foot-site { padding: 2.5rem var(--edge); display: grid; gap: 1.1rem; }
 .foot-site p { max-width: 48rem; }
 .foot-links { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
 .foot-links .plain { color: #fff; }
@@ -375,7 +388,9 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .site nav a[aria-current] { background: #ffd23f; color: var(--ink); }
   .site nav svg { display: block; }
   .rail { display: none; }
-  .world { min-height: calc(100vh - 4.2rem); min-height: calc(100svh - 4.2rem - env(safe-area-inset-bottom)); padding: 4.1rem 1.1rem 0; }
+  .scene { bottom: calc(4.2rem + env(safe-area-inset-bottom)); padding: 4.1rem 1.1rem 0; }
+  .next-world { display: none; }
+  .on .land-copy { translate: none; }
   .land-copy { margin-block: 0 auto; justify-items: center; text-align: center; max-width: none; gap: .6rem; }
   .world h1 { font-size: min(16.5vw, 9.4vh); }
   .world h2 { font-size: min(17vw, 9.6vh); }
@@ -402,7 +417,8 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .go { width: 100%; }
   .pool { padding-left: 0; }
 }
-@media (max-height: 34rem) and (min-width: 48rem) { .hero .hand { display: none; } .world { min-height: 34rem; } }
+@media (max-width: 80rem) and (min-width: 48rem) { .next-world { padding: .5rem .7rem; } .next-world > span:not(.chip) { display: none; } }
+@media (max-height: 34rem) and (min-width: 48rem) { .scene { padding-top: 4.6rem; } .land-copy > p:not(.land-act):not(.land-got) { display: none; } .hand { margin-right: 4rem; padding-bottom: .8rem; } .next-world { display: none; } .rail { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
