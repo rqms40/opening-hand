@@ -1,0 +1,1 @@
+{ "name": "opening-hand", "private": true, "type": "module", "scripts": { "test": "node test/course.mjs" } }
