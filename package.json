@@ -1,1 +1,1 @@
-{ "name": "opening-hand", "private": true, "type": "module", "scripts": { "test": "node test/course.mjs" } }
+{ "name": "opening-hand", "private": true, "type": "module", "scripts": { "test": "node test/course.mjs && node test/pictures.mjs" } }

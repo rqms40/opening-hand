@@ -1,6 +1,8 @@
 // Small helpers that keep the lesson files readable.
 // Rows show cards: [label, [card, card, ...]] where a card is 'Name' or { n: 'Name', note, tapped }.
-export const learn = (h, p, extra = {}) => ({ t: 'learn', h, p: [].concat(p), ...extra });
+// An explanation is a list of beats: [what Rook says, the picture, Rook's pose]. js/figures.js lists the pictures.
+// Keep each beat to a sentence or two, because the picture does the explaining.
+export const learn = (h, beats) => ({ t: 'learn', h, beats });
 // The first option is the right one. Options are shuffled when shown unless keep is set.
 export const ask = (q, opts, why, extra = {}) => ({ t: 'ask', q, opts, why, ...extra });
 export const tf = (q, truth, why, extra = {}) => ({ t: 'ask', q, opts: truth ? ['True', 'False'] : ['False', 'True'], tf: true, why, ...extra });

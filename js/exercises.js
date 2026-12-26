@@ -1,6 +1,7 @@
 // Each exercise returns { el, ready(), check(), reveal(ok), auto }.
 // ready: can the answer be checked yet. check: is it right. reveal: show the right answer.
 import { cards } from './cards.js';
+import { PARTS, place, figure, cast } from './figures.js';
 import { h, rich, pip, pips, img, icon, zoom, shuffle } from './dom.js';
 import { sound } from './fx.js';
 
@@ -23,19 +24,33 @@ export function rowsView(rows, make = viewCard) {
   const total = rows.reduce((n, r) => n + r[1].length, 0);
   // Small line-ups sit side by side, so attackers and blockers can be compared without scrolling.
   const join = rows.length > 1 && total < 4;
-  return h('div', { class: join ? `rows join t${total}` : 'rows' }, rows.map(([label, list], r) => h('div', { class: `row n${Math.min(list.length, 7)}` }, label && h('p', { class: 'row-label' }, rich(label)), h('div', { class: 'row-cards' }, list.map(c => make(c, i++, r))))));
+  return h('div', { class: join ? `rows join t${total}` : 'rows', vars: { '--t': total } }, rows.map(([label, list], r) => h('div', { class: `row n${Math.min(list.length, 7)}` }, label && h('p', { class: 'row-label' }, rich(label)), h('div', { class: 'row-cards' }, list.map(c => make(c, i++, r))))));
 }
 
-// Where things are on a modern card frame, in percent: left, top, width, height.
-const PARTS = {
-  name: [5.5, 4.6, 62, 6.4, 'Top left'], cost: [68, 4.6, 27, 6.4, 'Top right'], art: [7, 11.6, 86, 44, 'Picture'],
-  type: [5.5, 56, 76, 6.2, 'Middle line'], text: [6.5, 62.8, 87, 25.4, 'Lower box'], pt: [76.5, 88.8, 18.5, 6.4, 'Bottom right corner'],
-};
-const place = (el, p) => { const [l, t, w, x] = PARTS[p]; el.style.left = `${l}%`; el.style.top = `${t}%`; el.style.width = `${w}%`; el.style.height = `${x}%`; return el; };
+const picture = s => s.fig && h('div', { class: 'art art-small' }, figure(s.fig));
 
+// An explanation, a little at a time: one picture and one line from Rook, then the next.
 function learn(s) {
-  const big = s.card && h('div', { class: 'big-card' }, h('button', { type: 'button', class: 'big-btn', 'aria-label': `${s.card}. Look closer`, onclick: () => zoom(s.card) }, img(s.card, { alt: '' })), s.hl && place(h('span', { class: 'ring' }), s.hl));
-  return { el: h('div', { class: `learn${big ? ' has-card' : ''}` }, h('div', { class: 'prose' }, s.p.map(p => h('p', {}, rich(p)))), big, s.rows && rowsView(s.rows)), ready: () => true, check: () => true, reveal() {}, passive: true };
+  let k = -1, fig = null;
+  const art = h('div', { class: 'art' });
+  const line = h('p', { class: 'line', 'aria-live': 'polite' });
+  const guide = cast('rook-talk', { class: 'rook' });
+  const dots = h('div', { class: 'dots', 'aria-hidden': 'true' }, s.beats.map(() => h('i')));
+  const parts = card => s.beats.filter(b => b[1].card === card && b[1].hl).map(b => b[1].hl);
+  function go(to) {
+    k = to;
+    const [text, spec, pose = k ? 'talk' : 'point'] = s.beats[k];
+    if (!fig?.update?.(spec)) { fig = figure(spec, { parts: parts(spec.card), onPart: p => { sound('tap'); go(s.beats.findIndex(b => b[1].hl === p)); el.dispatchEvent(new Event('beat')); } }); art.replaceChildren(fig); }
+    line.replaceChildren(...rich(text));
+    guide.hidden = pose === null;
+    guide.src = `/img/cast/rook-${pose || 'talk'}.webp`;
+    if (guide.isConnected && guide.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) guide.animate([{ transform: 'scale(1.06, .92)' }, { transform: 'translateY(-10%) scale(.97, 1.05)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    [...dots.children].forEach((d, i) => { d.className = i === k ? 'now' : i < k ? 'on' : ''; });
+  }
+  const el = h('div', { class: 'learn' }, art, h('div', { class: 'say' }, guide, h('div', { class: 'bubble' }, h('h1', { tabindex: '-1' }, rich(s.h)), line, s.beats.length > 1 && dots)));
+  go(0);
+  return { el, ready: () => true, check: () => true, reveal() {}, passive: true, titled: true,
+    more: () => k < s.beats.length - 1 && (go(k + 1), true), back: () => k > 0 && (go(k - 1), true), first: () => k === 0 };
 }
 
 function ask(s, changed) {
@@ -43,7 +58,7 @@ function ask(s, changed) {
   const list = s.tf ? ['True', 'False'] : s.keep ? s.opts : shuffle(s.opts);
   const btns = list.map((o, i) => h('button', { type: 'button', class: 'opt', 'aria-pressed': 'false', onclick: () => { at = i; sound('tap'); btns.forEach((b, j) => press(b, i === j)); changed(); } }, h('span', {}, rich(o))));
   return {
-    el: h('div', {}, s.rows && rowsView(s.rows), h('div', { class: `opts${list.length === 2 && list.every(o => o.length < 18) ? ' two' : ''}` }, btns)),
+    el: h('div', { class: s.rows && s.rows.flatMap(r => r[1]).length < 3 ? 'beside' : null }, picture(s), s.rows && rowsView(s.rows), h('div', { class: `opts${list.length === 2 && list.every(o => o.length < 18) ? ' two' : ''}` }, btns)),
     ready: () => at >= 0, check: () => list[at] === s.opts[0], keys: btns,
     reveal() { btns.forEach((b, i) => { b.disabled = true; if (list[i] === s.opts[0]) b.classList.add('good'); else if (i === at) b.classList.add('bad'); }); },
   };
@@ -60,24 +75,20 @@ function spot(s, changed) {
   };
 }
 
+// Tap the items in order. Each tap gives the next number, and tapping again takes it back.
 function order(s, changed) {
   const mixed = shuffle(s.items);
   if (mixed.every((x, i) => x === s.items[i])) mixed.reverse();
   const chosen = [];
-  const out = h('ol', { class: 'slots', 'aria-label': 'Your order' });
-  const pool = h('div', { class: 'pool' });
-  let locked = false;
-  const draw = () => {
-    out.replaceChildren(...s.items.map((_, i) => h('li', { class: chosen[i] ? 'full' : '' }, chosen[i]
-      ? h('button', { type: 'button', class: `opt${locked ? chosen[i] === s.items[i] ? ' good' : ' bad' : ''}`, disabled: locked, 'aria-label': `${chosen[i]}, take it back`, onclick: () => { sound('tap'); chosen.splice(i, 1); draw(); changed(); } }, h('span', {}, chosen[i]))
-      : h('span', { class: 'slot' }))));
-    pool.replaceChildren(...mixed.filter(x => !chosen.includes(x)).map(x => h('button', { type: 'button', class: 'opt', onclick: () => { sound('tap'); chosen.push(x); draw(); changed(); (pool.querySelector('button') || out.querySelector('button'))?.focus({ preventScroll: true }); } }, h('span', {}, x))));
-  };
+  const btns = mixed.map(x => h('button', { type: 'button', class: 'opt', onclick: () => { sound('tap'); const at = chosen.indexOf(x); if (at < 0) chosen.push(x); else chosen.splice(at, 1); draw(); changed(); } }, h('span', {}, x)));
+  const draw = () => btns.forEach((b, i) => { const at = chosen.indexOf(mixed[i]); b.dataset.n = at < 0 ? '' : at + 1; press(b, at >= 0); b.setAttribute('aria-label', at < 0 ? mixed[i] : `${mixed[i]}, number ${at + 1}. Take it back`); });
+  const pool = h('div', { class: 'pool' }, btns);
   draw();
   return {
-    el: h('div', {}, s.stack && rowsView([['Cast in this order', [...s.items].reverse()]]), h('p', { class: 'hint' }, s.stack ? 'Tap what happens first, then what happens next.' : 'Tap them in order.'), out, pool),
-    ready: () => chosen.length === s.items.length, check: () => chosen.every((x, i) => x === s.items[i]),
-    reveal(ok) { locked = true; draw(); if (!ok) pool.replaceChildren(h('div', { class: 'fix' }, h('p', {}, 'The right order'), h('ol', {}, s.items.map(x => h('li', {}, x))))); },
+    el: h('div', { class: s.stack ? 'with-stack' : null }, s.stack && rowsView([['Cast in this order', [...s.items].reverse()]]), h('div', {}, h('p', { class: 'hint' }, s.stack ? 'Tap what happens first, then what happens next.' : 'Tap them in order.'), pool)),
+    ready: () => chosen.length === s.items.length, check: () => chosen.every((x, i) => x === s.items[i]), keys: btns,
+    // Afterwards the list sorts itself into the right order.
+    reveal() { btns.forEach((b, i) => { b.disabled = true; b.dataset.n = s.items.indexOf(mixed[i]) + 1; b.classList.add(chosen.indexOf(mixed[i]) === s.items.indexOf(mixed[i]) ? 'good' : 'bad'); }); pool.append(...s.items.map(x => btns[mixed.indexOf(x)])); },
   };
 }
 
@@ -156,7 +167,7 @@ function pick(s, changed) {
   const noneBtn = s.multi && h('button', { type: 'button', class: 'opt none', 'aria-pressed': 'false', onclick: () => { sound('tap'); none = !none; on.clear(); sync(); changed(); } }, h('span', {}, 'None of them'));
   const sync = () => { btns.forEach(b => press(b, on.has(b.idx))); if (noneBtn) press(noneBtn, none); };
   return {
-    el: h('div', {}, s.side && h('div', { class: 'side-card' }, viewCard(s.side)), s.multi && h('p', { class: 'hint' }, 'Pick every one that fits.'), rowsView(s.rows, pickCard), noneBtn),
+    el: h('div', { class: s.side ? 'with-side' : null }, s.side && h('div', { class: 'side-card' }, viewCard(s.side)), h('div', {}, s.multi && h('p', { class: 'hint' }, 'Pick every one that fits.'), rowsView(s.rows, pickCard), noneBtn)),
     ready: () => on.size > 0 || none, check: () => on.size === s.a.length && s.a.every(i => on.has(i)),
     reveal() {
       btns.forEach(b => { b.disabled = true; if (s.a.includes(b.idx)) b.classList.add('good'); else if (on.has(b.idx)) b.classList.add('bad'); });
@@ -172,11 +183,16 @@ function num(s, changed) {
   const minus = h('button', { type: 'button', class: 'round', 'aria-label': 'One less', onclick: () => step(-1) }, '−');
   const plus = h('button', { type: 'button', class: 'round', 'aria-label': 'One more', onclick: () => step(1) }, '+');
   return {
-    el: h('div', {}, s.rows && rowsView(s.rows), h('div', { class: 'stepper' }, minus, out, plus)),
+    el: h('div', {}, picture(s), s.rows && rowsView(s.rows), h('div', { class: 'stepper' }, minus, out, plus)),
     ready: () => touched, check: () => v === s.a,
     reveal(ok) { minus.disabled = plus.disabled = true; out.classList.add(ok ? 'good' : 'bad'); },
     why: () => v === s.a ? '' : `It’s ${s.a}. `,
   };
 }
 
-export const make = { learn, ask, spot, order, match, pay, pick, num };
+// A question about you, not about Magic. There's no wrong answer.
+function choose(s, changed, submit) {
+  return { el: h('div', { class: 'choices' }, s.opts.map(([pic, text, then]) => h('button', { type: 'button', class: 'choice', onclick: () => { sound('tap'); if (then) then(); else submit(); } }, h('span', { class: 'choice-pic' }, cast(pic)), h('span', {}, text)))), ready: () => true, check: () => true, reveal() {}, passive: true, auto: true };
+}
+
+export const make = { learn, choose, ask, spot, order, match, pay, pick, num };

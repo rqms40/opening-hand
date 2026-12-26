@@ -6,7 +6,9 @@ Plain HTML, CSS and JavaScript with no build step. A push to `main` publishes th
 
 ## Where things are
 
-- `js/course/`: the lessons. `steps.js` explains each kind of question.
+- `js/course/`: the lessons. `steps.js` explains each kind of question. `welcome.js` is the hello for new players.
+- `js/figures.js`: the pictures in the lessons. Its first lines list what you can draw. `img/cast/`: Rook (the guide), the two players and the props.
+- `js/explain.js`: puts any card into plain words, shown when you tap it.
 - `js/words.js`: the word list.
 - `js/cards.js` and `img/cards/`: the cards used in the lessons, from Scryfall.
 - `js/exercises.js` and `js/session.js`: how questions work and how a lesson runs.
@@ -26,7 +28,7 @@ python3 -m http.server 8793
 npm test
 ```
 
-The test checks every answer key. For combat questions it works out the fight from the cards' real power, toughness and keywords.
+The tests check that every explanation is short and has a picture, and check every answer key. For combat questions it works out the fight from the cards' real power, toughness and keywords.
 
 ## Credits
 

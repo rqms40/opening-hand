@@ -1,6 +1,7 @@
 // Runs a list of steps: show one, check it, explain it, and bring missed ones back at the end.
 import { h, rich, icon } from './dom.js';
 import { make } from './exercises.js';
+import { cast } from './figures.js';
 import * as store from './store.js';
 import { sound, ambience, sparksAt, sparks, calm } from './fx.js';
 
@@ -11,7 +12,7 @@ export function soundButton() {
   return b;
 }
 
-export function session({ steps, color, onLeave, onDone, onStep, onRight, retry = true }) {
+export function session({ steps, color, onLeave, onDone, onStep, onRight, retry = true, track = true }) {
   const queue = [...steps];
   const total = steps.length;
   const missed = new Set();
@@ -23,7 +24,9 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
   const stage = h('div', { class: 'stage' });
   const note = h('div', { class: 'note', role: 'status' });
   const go = h('button', { type: 'button', class: 'btn go', onclick: () => next() }, 'Check');
-  const foot = h('div', { class: 'foot' }, h('div', { class: 'foot-in' }, note, go));
+  const back = h('button', { type: 'button', class: 'btn quiet back', onclick: () => { if (cur.back?.()) { sound('tap'); beat(); } } }, 'Back');
+  const foot = h('div', { class: 'foot' }, h('div', { class: 'foot-in' }, back, note, go));
+  const beat = () => { back.hidden = !cur.first || cur.first(); };
   const el = h('div', { class: 'session', 'data-color': color },
     h('div', { class: 'top' }, h('button', { type: 'button', class: 'x', 'aria-label': 'Leave', onclick: onLeave }, icon('close')), bar, soundButton()), stage, foot);
 
@@ -33,16 +36,20 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
     const s = queue[0];
     state = 'answer';
     cur = make[s.t](s, () => { go.disabled = !cur.ready(); }, () => next());
-    const head = h('h1', { tabindex: '-1' }, rich(s.h || s.q));
-    stage.replaceChildren(h('div', { class: `step step-${s.t}` }, missed.has(s) && h('p', { class: 'again' }, 'You missed this one earlier. Try it again.'), head, cur.el));
+    const head = cur.titled ? cur.el.querySelector('h1') : h('h1', { tabindex: '-1' }, rich(s.h || s.q));
+    cur.el.addEventListener('beat', beat);
+    stage.replaceChildren(h('div', { class: `step step-${s.t}` }, missed.has(s) && h('p', { class: 'again' }, 'You missed this one earlier. Try it again.'),
+      !cur.titled && h('div', { class: 'asks' }, cast(s.t === 'choose' ? 'rook-hi' : 'rook-think', { class: 'rook' }), head), cur.el));
+    beat();
     foot.className = 'foot';
+    el.classList.remove('told');
     note.replaceChildren();
     go.textContent = cur.passive ? 'Continue' : 'Check';
     go.disabled = !cur.ready();
     go.hidden = !!cur.auto;
     progress();
     onStep?.(shown++);
-    const dealt = stage.querySelectorAll('.row-cards > *, .big-card, .land');
+    const dealt = stage.querySelectorAll('.row-cards > *, .big-card, .land, .fcard');
     dealt.forEach((c, i) => c.style.setProperty('--i', i));
     if (dealt.length) sound('deal', dealt.length);
     scrollTo(0, 0);
@@ -53,6 +60,7 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
     if (state === 'answer') {
       if (!cur.ready()) return;
       const s = queue[0];
+      if (cur.more?.()) { sound('tap'); beat(); return; }
       if (cur.passive) return advance(true);
       const ok = cur.check();
       const why = (!ok && cur.why?.()) || '';
@@ -60,11 +68,13 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
       state = ok ? 'right' : 'wrong';
       foot.className = `foot is-${state}`;
       run = ok ? run + 1 : 0;
-      note.replaceChildren(h('strong', {}, ok ? run > 2 ? `That’s right, ${run} in a row` : 'That’s right' : 'Not quite'), h('p', {}, rich(why + s.why)));
+      note.replaceChildren(cast(ok ? 'rook-cheer' : 'rook-sad', { class: 'rook' }), h('div', {}, h('strong', {}, ok ? run > 2 ? `That’s right, ${run} in a row` : 'That’s right' : 'Not quite'), h('p', {}, rich(why + s.why))));
+      el.classList.add('told');
       go.hidden = false; go.disabled = false;
       go.textContent = 'Continue';
-      if (ok) { if (!missed.has(s)) store.hit(s.id); passed++; progress(); }
-      else { missed.add(s); store.miss(s.id); if (!retry) passed++; }
+      if (ok) { if (track && !missed.has(s)) store.hit(s.id); passed++; progress(); }
+      else { missed.add(s); if (track) store.miss(s.id); if (!retry) passed++; }
+      stage.querySelector('.good')?.scrollIntoView({ block: 'nearest' });
       go.focus({ preventScroll: true });
       sound(state, run);
       if (ok) {
@@ -81,7 +91,7 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
     const s = queue.shift();
     if (cur.passive) passed++;
     if (!ok && retry) queue.push(s);
-    if (queue.length) show(); else onDone({ missed: missed.size, asked: steps.filter(x => x.t !== 'learn').length });
+    if (queue.length) show(); else onDone({ missed: missed.size, asked: steps.filter(x => x.t !== 'learn' && x.t !== 'choose').length });
   }
 
   function key(e) {

@@ -1,6 +1,6 @@
 // Progress lives in this browser only.
 const KEY = 'opening-hand:v1';
-const blank = () => ({ done: {}, days: [], missed: {}, checks: {}, mute: false });
+const blank = () => ({ done: {}, days: [], missed: {}, checks: {}, mute: false, met: false });
 let state = blank();
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: keep going without saving */ } };
@@ -42,6 +42,10 @@ export const dueIds = () => missedIds().filter(id => state.missed[id].due <= day
 export const isChecked = id => !!state.checks[id];
 export function setChecked(id, on) { if (on) state.checks[id] = 1; else delete state.checks[id]; save(); }
 export function reset() { state = blank(); save(); }
+
+// Whether this person has been through the welcome.
+export const hasMet = () => state.met || doneCount() > 0;
+export function meet() { state.met = true; save(); }
 
 export const soundOn = () => !state.mute;
 export function setSound(on) { state.mute = !on; save(); }

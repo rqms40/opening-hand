@@ -1,8 +1,10 @@
 import { units, lessons, lessonById, stepById, questions } from './course/index.js';
+import { welcome } from './course/welcome.js';
 import { words } from './words.js';
 import { h, rich, icon, piece, zoom, shuffle } from './dom.js';
 import { session, soundButton } from './session.js';
 import { hand } from './hand.js';
+import { cast } from './figures.js';
 import { sound, sparks, ambience } from './fx.js';
 import { find } from './lookup.js';
 import * as store from './store.js';
@@ -66,7 +68,8 @@ function home() {
       h('p', {}, !done ? 'Eight worlds, 37 short lessons, real cards. Start knowing nothing and finish ready for your first game. It’s free, with no account.'
         : n ? `${done} of ${lessons.length} lessons done.${streak > 1 ? ` That’s ${streak} days in a row.` : ''}` : 'All the lessons are done. Now go and play somebody.'),
       h('p', { class: 'land-act' },
-        n ? link(`#/lesson/${n.id}`, 'btn big', done ? `Continue: ${n.title}` : 'Play the first lesson') : link('#/first-game', 'btn big', 'Open the first game guide'),
+        !done && cast('rook-hi', { class: 'rook' }),
+        n ? link(done ? `#/lesson/${n.id}` : '#/welcome', 'btn big', done ? `Continue: ${n.title}` : 'Start here') : link('#/first-game', 'btn big', 'Open the first game guide'),
         due > 0 && link('#/practice', 'btn quiet', `Practice ${plural(due, 'missed question')}`))),
     next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, into, hidden: true }), nextButton(0)));
   const lands = units.map((u, i) => {
@@ -145,7 +148,7 @@ function start(opts) {
   return running.el;
 }
 
-function finishView({ title, text, lesson, unit = lesson?.unit, won = true, actions }) {
+function finishView({ title, text, lesson, unit = lesson?.unit, won = true, actions, gems = true }) {
   const n = nextLesson();
   running?.stop(); running = null;
   const i = unit ? units.indexOf(unit) : -1;
@@ -154,21 +157,33 @@ function finishView({ title, text, lesson, unit = lesson?.unit, won = true, acti
   const over = i >= 0 && won && world;
   const flip = lesson && !over && h('div', { class: 'flip', 'aria-hidden': 'true' }, h('div', { class: 'flip-in' }, h('div', { class: 'flip-back' }, icon('hand')), h('div', { class: 'flip-front' }, lessonCard(lesson))));
   if (flip) flip.querySelector('a').tabIndex = -1;
-  const el = h('div', { class: `finish${over ? ' over-world' : ''}`, 'data-color': unit?.color || 'marsh' }, flip, h('div', { class: 'finish-box' }, h('h1', { tabindex: '-1' }, title), h('p', {}, text),
+  const el = h('div', { class: `finish${over ? ' over-world' : ''}`, 'data-color': unit?.color || 'marsh' }, flip, h('div', { class: 'finish-box' }, cast(won ? 'rook-cheer' : 'rook-think', { class: 'rook' }), h('h1', { tabindex: '-1' }, title), h('p', {}, text),
     h('p', { class: 'finish-act' }, actions || [n && link(`#/lesson/${n.id}`, 'btn big', `Next: ${n.title}`), link('#/', `btn${n ? ' quiet' : ' big'}`, 'Back to the map')])));
   document.body.classList.toggle('on-map', !!over);
   document.body.classList.toggle('inside', !over);
   document.body.dataset.color = unit?.color || 'marsh';
   main.replaceChildren(el);
-  if (over) show(w => w.finish(i, lesson ? [unit.lessons.indexOf(lesson)] : unit.lessons.map((_, k) => k)));
+  if (over) show(w => w.finish(i, lesson ? [unit.lessons.indexOf(lesson)] : gems ? unit.lessons.map((_, k) => k) : []));
   if (won) { sound('win'); sparks(innerWidth * 0.3, innerHeight * 0.5, 40, 1.15); sparks(innerWidth * 0.7, innerHeight * 0.5, 40, 1.15); }
   scrollTo(0, 0);
   el.querySelector('h1').focus({ preventScroll: true });
 }
 
+// A short hello for new players. It ends in the first lesson.
+function welcomePage() {
+  document.title = 'Welcome | Opening Hand';
+  const first = lessons[0], home = () => { store.meet(); near = 0; location.hash = '#/'; };
+  return start({
+    steps: welcome(home), color: 'gold', track: false, onLeave: home,
+    onDone: () => { store.meet(); finishView({ unit: units[0], title: 'You can read a card', text: 'Cost, type, rules and strength. Every card in the game works that way.', actions: [link(`#/lesson/${first.id}`, 'btn big', `Next: ${first.title}`), link('#/', 'btn quiet', 'Back to the map')], gems: false }); },
+  });
+}
+
 function lessonPage(id) {
   const l = lessonById.get(id);
   if (!l) return missing();
+  // The address changes too, so the link to this lesson works when the welcome is over.
+  if (l === lessons[0] && !store.hasMet()) { history.replaceState(null, '', '#/welcome'); return welcomePage(); }
   document.title = `${l.title} | Opening Hand`;
   return start({
     steps: l.steps, color: l.unit.color, onLeave: () => { near = units.indexOf(l.unit); location.hash = '#/'; },
@@ -290,7 +305,7 @@ function route() {
   document.body.classList.remove('in-session');
   document.title = 'Opening Hand: learn to play Magic: The Gathering';
   const [, page = '', a, b] = location.hash.split('/');
-  const el = page === '' ? home() : page === 'lesson' ? lessonPage(`${a}/${b}`) : page === 'quiz' ? quizPage(a)
+  const el = page === '' ? home() : page === 'welcome' ? welcomePage() : page === 'lesson' ? lessonPage(`${a}/${b}`) : page === 'quiz' ? quizPage(a)
     : page === 'practice' ? practicePage(a) : page === 'words' ? wordsPage() : page === 'lookup' ? lookupPage() : page === 'first-game' ? guidePage() : missing();
   main.replaceChildren(el);
   document.body.classList.toggle('on-map', page === '');
@@ -302,7 +317,7 @@ function route() {
   hud();
   if (!first) { const t = main.querySelector('.on h1, .on h2') || main.querySelector('h1'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
   first = false;
-  if (page === 'lesson') warm();
+  if (page === 'lesson' || page === 'welcome') warm();
   if (page !== '') setTimeout(loadWorld, 350);
 }
 addEventListener('hashchange', route);

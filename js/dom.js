@@ -1,5 +1,6 @@
 import { cards } from './cards.js';
 import { sound } from './fx.js';
+import { explain } from './explain.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -48,6 +49,7 @@ const ICONS = {
   down: '<path d="M12 19.5L3 10.5 5.6 8l6.4 6.4L18.4 8l2.6 2.5z"/>',
   close: '<path d="M5.5 3.5L12 10l6.5-6.5 2 2L14 12l6.5 6.5-2 2L12 14l-6.5 6.5-2-2L10 12 3.5 5.5z"/>',
   search: '<path fill-rule="evenodd" d="M10 2.5a7.5 7.5 0 0 1 6 12l5.5 5.5-2 2L14 16.5a7.5 7.5 0 1 1-4-14zm0 2.7a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6z"/>',
+  arrow: '<path d="M13 4l8.5 8-8.5 8v-5H2.5V9H13z"/>',
   repeat: '<path d="M12 4a8 8 0 0 1 7 4.1L21.5 6v7H14l2.8-2.7A5.3 5.3 0 1 0 17 14.5h2.7A8 8 0 1 1 12 4z"/>',
   book: '<path d="M2 4.5C5.5 3 9 3.3 11.2 5v15.5C9 19 5.5 18.7 2 20zM22 4.5C18.5 3 15 3.3 12.8 5v15.5c2.2-1.5 5.7-1.8 9.2-.5z"/>',
 };
@@ -81,7 +83,8 @@ export function zoom(name) {
   const close = () => d.close();
   const d = h('dialog', { class: 'zoom', 'aria-label': name, onclick: e => { if (e.target === d) close(); } },
     h('div', { class: 'zoom-in' },
-      img(name),
+      h('div', { class: 'zoom-card' }, img(name)),
+      h('div', { class: 'zoom-what' }, h('h2', {}, 'What this card says'), explain(name)),
       h('p', { class: 'sr' }, `${c.type}. ${plain(c.cost)} ${plain(c.text)} ${c.pt ? c.pt.join('/') : ''}`),
       h('p', { class: 'credit' }, `Art by ${c.artist}. ™ & © Wizards of the Coast. `, h('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'See it on Scryfall')),
       h('button', { class: 'btn', type: 'button', onclick: close }, 'Close')));
@@ -90,6 +93,7 @@ export function zoom(name) {
   document.body.append(d);
   sound('tap');
   d.showModal();
+  d.scrollTop = 0;
 }
 
 export function shuffle(list) {
