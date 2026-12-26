@@ -10,6 +10,7 @@ Plain HTML, CSS and JavaScript with no build step. A push to `main` publishes th
 - `js/figures.js`: the pictures in the lessons. Its first lines list what you can draw. `img/cast/`: Rook (the guide), the two players and the props.
 - `js/explain.js`: puts any card into plain words, shown when you tap it.
 - `js/words.js`: the word list.
+- `js/lookup.js`: finds cards, from this site or from Scryfall. `js/turner.js`: the card you can spin. `js/explain.js`: what a card says, in plain words.
 - `js/cards.js` and `img/cards/`: the cards used in the lessons, from Scryfall.
 - `js/exercises.js` and `js/session.js`: how questions work and how a lesson runs.
 - `js/world.js`: the 3D map, its camera, skies and weather. Lessons and pages run inside it, with the camera down in one world. `js/lands.js` builds the eight worlds out of simple shapes.
@@ -20,7 +21,7 @@ Plain HTML, CSS and JavaScript with no build step. A push to `main` publishes th
 - `style.css`: each world's colors are at the top. Its sky colors are also in `js/world.js`.
 - `sw.js`: keeps the lessons working offline.
 
-Without WebGL the map falls back to plain colored screens with the same cards. Real Magic cards are always shown whole and unchanged, as Scryfall asks, so keep effects around them and not on them.
+Without WebGL the map falls back to plain colored screens with the same cards. Real Magic cards are always shown whole and unchanged, as Scryfall asks, so keep effects around them and not on them. The card on the Look up page can be spun, and always comes to rest flat and whole.
 
 ## Preview and test
 

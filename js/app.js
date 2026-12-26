@@ -1,12 +1,14 @@
 import { units, lessons, lessonById, stepById, questions } from './course/index.js';
 import { welcome } from './course/welcome.js';
 import { words } from './words.js';
-import { h, rich, icon, piece, zoom, shuffle } from './dom.js';
+import { h, rich, icon, piece, zoom, shuffle, img, printed } from './dom.js';
+import { explain } from './explain.js';
 import { session, soundButtons } from './session.js';
 import { hand } from './hand.js';
 import { cast } from './figures.js';
 import { sound, sparks, ambience } from './fx.js';
-import { find } from './lookup.js';
+import { find, random, examples } from './lookup.js';
+import { turner } from './turner.js';
 import * as store from './store.js';
 
 const main = document.querySelector('main');
@@ -252,30 +254,63 @@ function wordsPage() {
 }
 
 function lookupPage() {
-  const out = h('div', { class: 'found', 'aria-live': 'polite' });
+  let card = null, asked = 0, busy = false;
+  const what = h('div', { class: 'found-what' }), art = h('p', { class: 'credit' }), hint = h('p', { class: 'hint' });
+  const problem = h('p', { class: 'problem', role: 'alert', hidden: true }), said = h('p', { class: 'sr', role: 'status' });
   const input = h('input', { type: 'search', name: 'q', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true, enterkeyhint: 'search' });
-  const btn = h('button', { class: 'btn' }, 'Look up');
-  let turn = 0;
-  const run = async e => {
-    e.preventDefault();
-    const mine = ++turn;
-    out.replaceChildren(h('p', {}, 'Looking…'));
-    try {
-      const c = await find(input.value);
-      if (mine !== turn) return;
-      const known = words.filter(w => c.keywords.some(k => k.toLowerCase() === w.word.toLowerCase()));
-      const other = c.keywords.filter(k => !known.some(w => w.word.toLowerCase() === k.toLowerCase()));
-      const kinds = [['Instant', 'You can cast it at almost any moment, even on your opponent’s turn.'], ['Sorcery', 'You can cast it only in your own main phase, when nothing else is happening.'], ['Creature', 'It can attack and block. It can’t attack on the turn it arrives.'], ['Planeswalker', 'Use one of its abilities on each of your turns.'], ['Aura', 'It attaches to something when you cast it.'], ['Equipment', 'Pay its equip cost to give it to one of your creatures.'], ['Enchantment', 'It stays on the battlefield and keeps working.'], ['Artifact', 'An object that stays on the battlefield.'], ['Battle', 'Attack it to remove its defense counters.'], ['Land', 'You can play one land on each of your turns.']].filter(([k]) => c.type?.split('//')[0].includes(k)).slice(0, 2);
-      out.replaceChildren(h('div', { class: 'found-in' },
-        h('div', { class: 'found-img' }, c.images.map(i => h('img', { src: i.src, alt: i.name, width: 488, height: 680 }))),
-        h('div', {}, h('h2', {}, c.name), h('p', { class: 'sr' }, c.text),
-          h('dl', { class: 'words' }, kinds.map(([k, t]) => h('div', { class: 'word' }, h('dt', {}, k), h('dd', {}, t))), known.map(w => h('div', { class: 'word' }, h('dt', {}, w.word), h('dd', {}, rich(w.text))))),
-          other.length > 0 && h('p', {}, `It also has ${other.join(', ')}. The card or its Scryfall page explains ${other.length > 1 ? 'those' : 'that'}.`),
-          h('p', { class: 'credit' }, c.artist && `Art by ${c.artist}. `, '™ & © Wizards of the Coast. ', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'See it on Scryfall')))));
-    } catch (err) { if (mine === turn) out.replaceChildren(h('p', { class: 'problem' }, err.message)); }
+
+  // What the side you're looking at says, and what that means
+  const tell = side => {
+    if (!card) return;
+    const face = card.sides[side] || card.sides[0], blank = 'It has no rules text. Its numbers are all it needs.';
+    const more = side ? [] : card.keywords.filter(k => k !== 'Enchant' && !words.some(w => w.word.toLowerCase() === k.toLowerCase()));
+    what.replaceChildren(...[h('h2', {}, face.name), face.parts.map(p => [face.parts.length > 1 && h('h3', { class: 'part' }, p.name),
+      h('h3', {}, 'What it says'), p.text ? h('div', { class: 'printed' }, printed(p.text)) : h('p', {}, p.pt ? blank : 'It has no rules text.'),
+      h('h3', {}, 'What it means'), explain(p)]),
+    more.length > 0 && h('p', {}, `It also has ${more.join(', ')}. The text above or the card’s Scryfall page explains ${more.length > 1 ? 'those' : 'that'}.`)].flat(9).filter(Boolean));
   };
-  return h('div', { class: 'page' }, h('h1', {}, 'Look up a card'), h('p', {}, 'Type the name of any Magic card to see it, with its keywords explained. This needs a connection. Card data comes from Scryfall.'),
-    h('form', { class: 'field-row', onsubmit: run }, h('label', { class: 'field' }, h('span', {}, 'Card name'), input), btn), out);
+  const hold = turner({ onSide: tell });
+  const flat = h('button', { type: 'button', class: 'btn quiet', onclick: () => { tips(hold.sideways()); } }, 'Turn sideways');
+  const tips = side => {
+    flat.textContent = side ? 'Turn upright' : 'Turn sideways';
+    hint.textContent = side ? 'In a game, sideways means the card has been used. That’s called tapping.' : card?.sides[1] ? 'This card has a second side. Turn it over to read it.' : 'Drag the card to spin it.';
+  };
+  const box = h('section', { class: 'found', 'aria-label': 'The card' },
+    h('div', { class: 'found-img' }, hold.el, h('div', { class: 'turn-act' }, h('button', { type: 'button', class: 'btn quiet', onclick: hold.over }, 'Turn over'), flat), hint, art), what);
+
+  async function load(get, { quiet = false } = {}) {
+    const mine = ++asked;
+    problem.hidden = true;
+    hold.wait();
+    if (!quiet) { said.textContent = 'Looking…'; if (box.getBoundingClientRect().top > innerHeight * 0.45) box.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }); }
+    try {
+      const c = await get();
+      if (mine !== asked || !await hold.show(c)) return;
+      card = c;
+      if (!quiet) said.textContent = `Showing ${c.name}`;
+      tell(0); tips(flat.textContent === 'Turn upright');
+      art.replaceChildren(c.artist ? `Art by ${c.artist}. ` : '', '™ & © Wizards of the Coast. ', h('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'See it on Scryfall'));
+    } catch (err) {
+      if (mine !== asked) return;
+      said.textContent = ''; problem.textContent = err.message; problem.hidden = false; problem.scrollIntoView({ block: 'nearest' });
+      if (card) hold.show(card);
+    }
+  }
+
+  const row = h('div', { class: 'picks' });
+  const deal = () => {
+    const names = shuffle(examples).slice(0, 6);
+    row.replaceChildren(...names.map((n, i) => h('button', { type: 'button', class: 'pick', vars: { '--i': i }, onclick: () => load(() => find(n)) }, img(n, { alt: '' }), h('span', {}, n))));
+    return names;
+  };
+  const surprise = h('button', { type: 'button', class: 'btn quiet', onclick: async () => { if (busy) return; busy = true; await load(random); busy = false; } }, 'Random card');
+  const [start] = deal();
+  load(() => find(start), { quiet: true });
+  return h('div', { class: 'page' }, h('h1', {}, 'Look up a card'), h('p', {}, 'Find any Magic card, turn it over in your hands, and read what it does in plain words.'),
+    h('form', { class: 'field-row', onsubmit: e => { e.preventDefault(); if (input.value.trim()) load(() => find(input.value)); } }, h('label', { class: 'field' }, h('span', {}, 'Card name'), input), h('button', { class: 'btn' }, 'Look up'), surprise),
+    problem, said,
+    h('section', { class: 'try' }, h('div', { class: 'try-top' }, h('h2', {}, 'Or try one of these'), h('button', { type: 'button', class: 'plain', onclick: () => { deal(); sound('deal', 6); } }, 'Deal six more')), row),
+    box, h('p', { class: 'source' }, 'Searching and random cards need a connection. Card data comes from Scryfall.'));
 }
 
 const GUIDE = [

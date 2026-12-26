@@ -471,9 +471,39 @@ input[type=search]:focus-visible { outline: 4px solid var(--btn); outline-offset
 .word dd { margin: .45rem 0 0; }
 .word-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .page .word-links { margin-top: .2rem; }
-.found { margin-top: 2.25rem; }
-.found-in { display: grid; gap: 2rem; }
-.found-img { display: grid; gap: 1rem; max-width: 20rem; align-content: start; }
+.page .try { margin-top: 1.9rem; }
+.try-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1.5rem; }
+.try-top h2 { margin: 0; }
+.picks { display: grid; grid-template-columns: repeat(6, 1fr); gap: clamp(.4rem, 1.4vw, .9rem); margin-top: .7rem; }
+.pick { display: grid; gap: .45rem; align-content: start; padding: 0; border: 0; background: none; font-weight: 650; font-size: .95rem; line-height: 1.15; text-align: center; border-radius: 10px; animation: dealt .4s calc(var(--i) * 45ms) cubic-bezier(.2, 1.15, .4, 1) backwards; }
+@keyframes dealt { from { opacity: 0; transform: translateY(2.5rem) rotate(6deg); } }
+.pick img { width: 100%; border-radius: 4.5%/3.3%; box-shadow: 0 .5rem .9rem rgb(20 8 60 / .32); transition: transform .25s var(--snap); }
+.pick:hover img { transform: translateY(-6%); }
+.page .found { margin-top: 2rem; display: grid; gap: 1.75rem; scroll-margin-top: 1rem; }
+.found-img { display: grid; gap: .9rem; justify-items: center; align-content: start; text-align: center; }
+/* The card you can hold. It's drawn whole and flat whenever it's at rest. */
+.turner { width: min(100%, 19rem); aspect-ratio: 488 / 680; perspective: 62rem; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.turner.held { cursor: grabbing; }
+.tc-turn { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.25, 1.1, .4, 1); }
+.held .tc-turn { transition: none; }
+.tc-side { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 4.5%/3.3%; box-shadow: 0 1.2rem 2.2rem rgb(20 8 60 / .4); }
+.tc-side > img { width: 100%; height: 100%; border-radius: inherit; }
+.tc-back { transform: rotateY(180deg); }
+.plate { height: 100%; display: grid; place-items: center; border-radius: inherit; border: clamp(8px, .8vw, 12px) solid var(--ink); background: repeating-conic-gradient(from 6deg at 50% 50%, #6a2fc4 0 12deg, #5a24ad 12deg 24deg); box-shadow: inset 0 0 0 4px #ffd23f; }
+.plate img { width: 62%; }
+.turn-act { display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; }
+.page .turn-act .btn { margin: 0; min-height: 2.75rem; padding-inline: .8rem; font-size: .97rem; }
+.found-img .hint { font-weight: 650; min-height: 2.9em; max-width: 19rem; margin: 0; }
+.found-img .credit { margin: 0; max-width: 19rem; }
+.found-what { background: var(--paper); color: var(--ink); --on: var(--ink); border-radius: 20px; padding: 1.4rem 1.5rem 1.5rem; align-self: start; min-height: 22rem; }
+.page .found-what h2 { font-size: clamp(2.1rem, 5vw, 2.7rem); line-height: .95; margin: 0; }
+.found-what h3 { font: 750 1rem/1.2 Hanken, sans-serif; color: var(--soft); margin: 1.3rem 0 .6rem; }
+.found-what .part { font: 850 1.6rem/1 var(--display); color: inherit; margin-top: 1.5rem; }
+.found-what > p { margin-top: 1rem; }
+.printed { background: #f1ecfb; border-radius: 14px; padding: .9rem 1.1rem; font-size: 1.1rem; line-height: 1.5; }
+.page .printed p + p { margin-top: .55rem; }
+.printed em { color: var(--soft); }
+.page .source { font-size: 1rem; margin-top: 1.75rem; }
 .credit { font-size: .97rem; margin-top: 1rem; }
 .problem { font-weight: 650; }
 .guide { display: grid; gap: 1.25rem; margin-top: 2rem; }
@@ -509,6 +539,9 @@ input[type=search]:focus-visible { outline: 4px solid var(--btn); outline-offset
 .pip svg { width: .95em; height: .95em; }
 .pip-n { font-size: .82em; width: 1.5em; height: 1.5em; }
 .mana-pool .pip-n { font-size: 1.3rem; }
+/* Two colors: pay either one */
+.pip-two { font-size: .62em; width: 2.1em; height: 2.1em; letter-spacing: -.04em; }
+.ex-pic .pip-two { font-size: .6em; }
 .pip-W { background: #fff3c4; }
 .pip-U { background: #8fdcff; }
 .pip-B { background: #57486f; color: #fff; }
@@ -542,8 +575,7 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .side-card { margin: 0; width: 100%; }
   .row.n7 .cap { font-size: .87rem; }
   .guide { grid-template-columns: 1fr 1fr; }
-  .found-in { grid-template-columns: 18rem 1fr; }
-  .found .words { margin-top: 1rem; }
+  .page .found { grid-template-columns: min(19rem, 38%) 1fr; }
 }
 /* With room to spare, the lesson takes the left side and its world the right */
 @media (min-width: 64rem) {
@@ -567,6 +599,8 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .site nav a[aria-current] { background: #ffd23f; color: var(--ink); }
   .site nav svg { display: block; }
   .rail { display: none; }
+  .pick span { display: none; }
+  .field-row .btn { flex: 1; padding-inline: .6rem; white-space: nowrap; }
   .scene { bottom: calc(4.2rem + env(safe-area-inset-bottom)); padding: 4.1rem 1.1rem 0; }
   .next-world { display: none; }
   .on .land-copy { translate: none; }

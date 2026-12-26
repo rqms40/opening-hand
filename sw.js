@@ -1,9 +1,9 @@
 // Pages and scripts: newest from the network, saved copy when offline.
 // Pictures and fonts: saved copy first, since they don't change.
 import { cards } from './js/cards.js';
-const NAME = 'opening-hand-4', PICS = 'opening-hand-pictures-1';
+const NAME = 'opening-hand-5', PICS = 'opening-hand-pictures-1';
 const CORE = ['/', '/about', '/privacy', '/style.css', '/icon.svg', '/img/check.svg', '/img/cross.svg', '/manifest.webmanifest', '/fonts/GrenzeGotisch.woff2', '/fonts/HankenGrotesk.woff2',
-  '/js/app.js', '/js/cards.js', '/js/dom.js', '/js/exercises.js', '/js/explain.js', '/js/figures.js', '/js/lookup.js', '/js/session.js', '/js/store.js', '/js/words.js',
+  '/js/app.js', '/js/cards.js', '/js/dom.js', '/js/exercises.js', '/js/explain.js', '/js/figures.js', '/js/lookup.js', '/js/session.js', '/js/store.js', '/js/turner.js', '/js/words.js',
   '/js/fx.js', '/js/hand.js', '/js/lands.js', '/js/music.js', '/js/world.js', '/js/vendor/three.js',
   '/js/course/index.js', '/js/course/steps.js', '/js/course/welcome.js', '/js/course/units-1-4.js', '/js/course/units-5-8.js',
   ...['bolt', 'card', 'clock', 'crown', 'drop', 'eye', 'flame', 'gem', 'hand', 'heart', 'moon', 'paw', 'shield', 'skull', 'stack', 'star', 'sun', 'sword', 'tree', 'wing'].map(n => `/img/icons/${n}.webp`),

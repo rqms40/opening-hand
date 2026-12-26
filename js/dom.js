@@ -63,7 +63,10 @@ export const piece = name => h('img', { src: `/img/icons/${name}.webp`, alt: '',
 const MANA = { W: ['white', SUN], U: ['blue', DROP], B: ['black', SKULL], R: ['red', FLAME], G: ['green', TREE], C: ['colorless', '<path d="M12 2l7 10-7 10-7-10z"/>'], T: ['tap', '<path d="M4 12a8 8 0 0 1 13.5-5.8L20 3.5V11h-7.5l2.7-2.7A5 5 0 1 0 17 13h3a8 8 0 0 1-16-1z"/>'] };
 export function pip(s) {
   const m = MANA[s];
-  if (!m) return h('span', { class: 'pip pip-n', role: 'img', 'aria-label': `${s} mana of any kind` }, s);
+  if (!m) {
+    const two = s.split('/').filter(x => MANA[x]), name = two.length ? `${two.map(x => MANA[x][0]).join(' or ')} mana` : /^\d+$/.test(s) ? `${s} mana of any kind` : { E: 'energy', S: 'snow mana', Q: 'untap' }[s] || s;
+    return h('span', { class: `pip pip-n${s.includes('/') ? ' pip-two' : ''}`, role: 'img', 'aria-label': name }, s);
+  }
   return h('span', { class: `pip pip-${s}`, role: 'img', 'aria-label': s === 'T' ? 'tap' : `${m[0]} mana` }, svg(m[1]));
 }
 export const pips = cost => h('span', { class: 'pips' }, [...cost.matchAll(/\{(.+?)\}/g)].map(m => pip(m[1])));
@@ -76,6 +79,9 @@ export function rich(s) {
         : /^\{[^}]+\}$/.test(p) ? pip(p.slice(1, -1)) : p);
 }
 
+// Card text as it's printed: symbols drawn, reminders in brackets in italics.
+export const printed = text => text.split('\n').filter(Boolean).map(line => h('p', {}, line.split(/(\(.*?\))/).filter(Boolean).map(bit => { const kids = bit.split(/(\{[^}]+\})/).filter(Boolean).map(x => /^\{.+\}$/.test(x) ? pip(x.slice(1, -1)) : x); return bit[0] === '(' ? h('em', {}, kids) : kids; })));
+
 export const src = name => `/img/cards/${cards[name].slug}.webp`;
 export const img = (name, attrs = {}) => h('img', { src: src(name), alt: name, width: 488, height: 680, decoding: 'async', draggable: 'false', ...attrs });
 
@@ -86,7 +92,7 @@ export function zoom(name) {
   const d = h('dialog', { class: 'zoom', 'aria-label': name, onclick: e => { if (e.target === d) close(); } },
     h('div', { class: 'zoom-in' },
       h('div', { class: 'zoom-card' }, img(name)),
-      h('div', { class: 'zoom-what' }, h('h2', {}, 'What this card says'), explain(name)),
+      h('div', { class: 'zoom-what' }, h('h2', {}, 'What this card says'), explain({ name, ...c })),
       h('p', { class: 'sr' }, `${c.type}. ${plain(c.cost)} ${plain(c.text)} ${c.pt ? c.pt.join('/') : ''}`),
       h('p', { class: 'credit' }, `Art by ${c.artist}. ™ & © Wizards of the Coast. `, h('a', { href: c.url, target: '_blank', rel: 'noopener' }, 'See it on Scryfall')),
       h('button', { class: 'btn', type: 'button', onclick: close }, 'Close')));
