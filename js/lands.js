@@ -85,6 +85,17 @@ const sword = (m, x, y, z, o, blade = ['#8fa3c7', '#f4f8ff']) => m.at(x, y, z, o
 // A mini card. The back is ours: a plain color with a diamond.
 const mini = (m, c, o = {}) => m.add(plate(1, 1.4, 0.1, 0.05), '#ffffff', o).add(plate(0.84, 1.24, 0.06, 0.03), c, { ...o, p: [(o.p?.[0] || 0), (o.p?.[1] || 0) + 0.035, (o.p?.[2] || 0)] });
 
+// Things that fly in circles round a world: birds, gulls, bats and a dragon
+const flyer = (m, r, y, z, spin, delay, c, o = {}) => m.at(0, y, z, { spin, bob: 0.3, delay, ry: o.a || 0 }, () => {
+  const s = o.s || 1, back = spin > 0 ? 1 : -1; // spin turns the ring one way, so the head points the other
+  for (const w of [-1, 1]) m.add(new T.ConeGeometry(0.2 * s, 0.95 * s, 3), c, { p: [r + w * 0.45 * s, 0.14 * s, 0.05 * back], r: [0, 0, w * -1.2], s: [1, 1, 1] });
+  m.add(ball(0.16 * s, 0), c, { p: [r, 0, 0], s: [0.8, 0.7, 2] });
+  if (o.dragon) {
+    m.add(cone(0.13 * s, 1.5 * s, 5), c, { p: [r, 0, 0.2 * back * s], r: [1.57 * back, 0, 0] }).add(cyl(0.09 * s, 0.13 * s, 0.7 * s, 6), c, { p: [r, 0, -0.2 * back * s], r: [-1.1 * back, 0, 0] })
+      .add(ball(0.19 * s, 0), c, { p: [r, 0.32 * s, -0.95 * back * s], s: [0.8, 0.75, 1.6] }).add(cone(0.05 * s, 0.32 * s, 4), '#ffe08a', { p: [r + 0.09 * s, 0.38 * s, -0.82 * back * s], r: [0.9 * back, 0, 0] }).add(cone(0.05 * s, 0.32 * s, 4), '#ffe08a', { p: [r - 0.09 * s, 0.38 * s, -0.82 * back * s], r: [0.9 * back, 0, 0] });
+  }
+});
+
 function castle(m, x, y, z, s) {
   m.at(x, y, z, { s, ry: -0.35, delay: 0.25 }, () => {
     const wall = ['#ffe3b0', '#fffaf0'], roof = ['#e23b2e', '#ff7a4d'];
@@ -113,6 +124,7 @@ const LANDS = {
       for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; m.add(cone(0.24, 0.72, 4), ['#ffb514', '#fff2a8'], { p: [Math.cos(a) * 0.55, 0.36, Math.sin(a) * 0.55], glow: 0.25 }).add(ball(0.1, 0), i % 2 ? '#ff3b54' : '#2f7dff', { p: [Math.cos(a) * 0.72, 0.22, Math.sin(a) * 0.72], glow: 0.5 }); }
     });
     cloud(m, 3.4, 3.6, -3.4, 0.95); cloud(m, -4.4, 4.7, -4, 0.75);
+    flyer(m, 3.1, 5.2, -2.6, 0.45, 0.6, '#fffaf0', { s: 0.55 }); flyer(m, 3.7, 4.7, -2.6, 0.45, 0.6, '#fffaf0', { s: 0.45, a: -0.35 }); flyer(m, 2.7, 5.6, -2.6, 0.45, 0.6, '#fffaf0', { s: 0.45, a: -0.5 });
   },
 
   lands(m) {
@@ -160,6 +172,7 @@ const LANDS = {
     for (const [x, z, s] of [[2.8, 0.55, 1], [3.2, 0.9, 0.75]]) m.at(x, 0.45, z, { s, sway: 0.03, rz: -0.12 }, () => { m.add(cyl(0.07, 0.12, 1.35, 5), ['#7a4a2a', '#c78b52']); for (let i = 0; i < 6; i++) { const a = i * 1.05; m.add(cone(0.17, 0.95, 4), ['#58d06a', '#1f9150'], { p: [Math.cos(a) * 0.38, 1.3, Math.sin(a) * 0.38], r: [Math.sin(a) * 1.85, 0, -Math.cos(a) * 1.85], s: [1, 1, 0.5] }); } });
     rock(m, -0.9, 0, 1.6, 0.3, ['#5a7fa8', '#b9d8f0']); rock(m, -3.6, 0, 0.8, 0.5, ['#5a7fa8', '#b9d8f0']); rock(m, -3, 0, 1.2, 0.28, ['#5a7fa8', '#b9d8f0']);
     cloud(m, 3.4, 3.9, -3.6, 1); cloud(m, 0.4, 4.8, -4.4, 0.8); cloud(m, -4.3, 3, -0.8, 0.6);
+    flyer(m, 2.4, 4.6, -1.8, -0.5, 0.6, '#ffffff', { s: 0.55 }); flyer(m, 3.4, 3.9, -1.2, -0.42, 0.6, '#ffffff', { s: 0.5, a: 2 }); flyer(m, 1.9, 3.4, -0.4, 0.55, 0.6, '#ffffff', { s: 0.45, a: 4 });
   },
 
   turn(m) {
@@ -188,6 +201,7 @@ const LANDS = {
     for (const [x, z, h, r] of [[-3.7, -3.6, 2.4, 0.65], [-3, -4.4, 1.7, 0.6], [3.8, -3.8, 2.1, 0.6], [3.5, -2.4, 1.2, 0.45], [-3.9, -1.9, 1.3, 0.5]]) m.at(x, 0.1, z, {}, () => m.add(cone(r, h, 5), dark, { rough: 0.16, r: [0, 0, x * 0.03] }));
     // Two swords, crossed, and a shield each
     sword(m, -1.95, 0.25, 0.55, { rz: 0.3, ry: 0.35, s: 1.2, delay: 0.42 }); sword(m, 2.35, 0.25, 0.7, { rz: -0.24, ry: -0.3, s: 1.12, delay: 0.5 }, ['#d07b4a', '#fff0d0']);
+    flyer(m, 3.7, 4.4, -2.6, 0.55, 0.6, ['#15803f', '#7be05b'], { s: 1.35, dragon: true });
     const shield = (x, z, c, ry) => m.at(x, 0.2, z, { ry, rx: -0.35, delay: 0.55, s: 1.05 }, () => m.add(new T.CylinderGeometry(0.72, 0.72, 0.16, 6).rotateX(Math.PI / 2), ['#ffc545', '#fff0b0'], { p: [0, 0.6, 0], s: [0.92, 1.12, 1] }).add(new T.CylinderGeometry(0.56, 0.56, 0.2, 6).rotateX(Math.PI / 2), c, { p: [0, 0.6, 0.02], s: [0.92, 1.12, 1] }).add(gem(0.2), '#ffffff', { p: [0, 0.6, 0.14], glow: 0.6 }));
     shield(-3.1, 1.2, ['#1c48c9', '#5a9bff'], 0.45); shield(3.4, 1.5, ['#0e8a56', '#58dc8c'], -0.45);
     for (let i = 0; i < 16; i++) { const x = m.rnd(-4, 4), z = m.rnd(-0.6, 2.2); if (Math.abs(x - 0.3) > 0.9) rock(m, x, 0.15, z, m.rnd(0.12, 0.34), dark); }
@@ -207,6 +221,7 @@ const LANDS = {
       for (let i = -2; i <= 2; i++) m.add(box(0.045, 0.42, 0.05), '#6a4fae', { p: [i * 0.27, 0.05, 1.02] });
     });
     for (const [x, z, s, r] of [[-3.8, -2.4, 1, 0.3], [3.9, -1.5, 0.9, -0.3]]) m.at(x, 0.2, z, { s, rz: r * 0.4, sway: 0.008 }, () => { const c = ['#2a1145', '#6a3a8f']; m.add(cyl(0.12, 0.3, 2.4, 6), c, { rough: 0.1 }).add(cyl(0.05, 0.12, 1.3, 5), c, { p: [0, 1.6, 0], r: [0, 0, 0.9] }).add(cyl(0.05, 0.11, 1.2, 5), c, { p: [0, 1.9, 0], r: [0.3, 0, -0.8] }).add(cyl(0.04, 0.1, 1, 5), c, { p: [0, 2.25, 0], r: [-0.3, 0, 0.2] }); });
+    for (const [r, y, a, s] of [[2.6, 4.7, 0, 0.5], [3.3, 4.1, 2, 0.45], [2.2, 5.2, 4, 0.4], [3.6, 3.6, 3.2, 0.4]]) flyer(m, r, y, -2, 0.75, 0.6, '#1d0a3d', { s, a });
     for (let i = 0; i < 12; i++) { const x = m.rnd(-4, 4), z = m.rnd(0.6, 2.2); m.at(x, 0.2, z, { s: m.rnd(0.5, 1) }, () => m.add(gem(0.22), ['#36e0c0', '#c8fff0'], { p: [0, 0.2, 0], s: [0.7, 1.7, 0.7], r: [0, 0, m.rnd(-0.3, 0.3)], glow: 0.6 })); }
   },
 

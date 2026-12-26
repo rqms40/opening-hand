@@ -3,7 +3,7 @@ import { words } from './words.js';
 import { h, rich, icon, piece, zoom, shuffle } from './dom.js';
 import { session, soundButton } from './session.js';
 import { hand } from './hand.js';
-import { sound, sparks } from './fx.js';
+import { sound, sparks, ambience } from './fx.js';
 import { find } from './lookup.js';
 import * as store from './store.js';
 
@@ -30,7 +30,10 @@ function lessonCard(l, extra = '') {
 /* The map */
 const canvas = document.querySelector('#sky');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let world = null, asked = false, onWorld = null;
+let world = null, asked = false;
+// What the 3D view should be showing. It runs now, or once the 3D has loaded.
+let view = null;
+const show = fn => { view = fn; if (world) { world.gems(gemState()); fn(world); } };
 // The page works without the 3D map: each world keeps its color, and the cards are the same.
 async function loadWorld() {
   if (asked) return;
@@ -38,15 +41,19 @@ async function loadWorld() {
   try {
     const { createWorld } = await import('./world.js');
     world = createWorld(canvas, units, calm);
-    canvas.addEventListener('webglcontextlost', () => { world?.off(); world = null; document.body.classList.remove('has-world'); });
+    canvas.addEventListener('webglcontextlost', () => { world?.stop(); world = null; document.body.classList.remove('has-world'); });
     document.body.classList.add('has-world');
-    onWorld?.();
+    world.gems(gemState());
+    view?.(world);
+    addEventListener('resize', () => world?.resize());
   } catch { /* no WebGL, or the file didn't load */ }
 }
 const gemState = () => { const n = nextLesson(); return units.map(u => u.lessons.map(l => store.isDone(l.id) ? 1 : l === n ? 2 : 0)); };
 let near = null; // the world to come back to
 
 const go = href => { location.hash = href; };
+// Where the world is on screen, for throwing cards into it
+const into = () => world && (innerWidth / innerHeight < 0.9 ? [innerWidth / 2, innerHeight * 0.5] : [innerWidth * 0.66, innerHeight * 0.42]);
 function home() {
   const n = nextLesson(), done = store.doneCount(), streak = store.streak();
   const next7 = lessons.filter(l => !store.isDone(l.id)).slice(0, 7);
@@ -61,14 +68,14 @@ function home() {
       h('p', { class: 'land-act' },
         n ? link(`#/lesson/${n.id}`, 'btn big', done ? `Continue: ${n.title}` : 'Play the first lesson') : link('#/first-game', 'btn big', 'Open the first game guide'),
         due > 0 && link('#/practice', 'btn quiet', `Practice ${plural(due, 'missed question')}`))),
-    next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, hidden: true }), nextButton(0)));
+    next7.length > 0 && hand(next7.map(l => lessonCard(l)), { start: startCard, open: go, into, hidden: true }), nextButton(0)));
   const lands = units.map((u, i) => {
     const got = u.lessons.filter(l => store.isDone(l.id)).length, all = u.lessons.length;
     const at = u.lessons.findIndex(l => !store.isDone(l.id));
     return h('section', { class: 'world', 'data-color': u.color, id: u.id, 'aria-labelledby': `t-${u.id}` }, h('div', { class: 'scene' },
       h('div', { class: 'land-copy' }, h('h2', { id: `t-${u.id}` }, u.title), h('p', {}, u.blurb),
         got < all ? h('p', { class: 'land-act' }, got > 0 && h('span', { class: 'land-got' }, `${got} of ${all} lessons done`), link(`#/quiz/${u.id}`, 'plain', 'Know this already? Take the quiz')) : h('p', { class: 'land-got' }, icon('check'), 'All lessons done')),
-      hand(u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')), { start: Math.max(0, at), open: go }), nextButton(i + 1)));
+      hand(u.lessons.map(l => lessonCard(l, l === n ? 'is-next' : '')), { start: Math.max(0, at), open: go, into }), nextButton(i + 1)));
   });
   // The page jumps and the camera does the flying.
   const jump = i => scrollTo({ top: lands[i].offsetTop, behavior: 'instant' });
@@ -91,33 +98,36 @@ function home() {
     el.style.setProperty('--lean', lean);
     world?.go(now, jumped === true, lean);
     if (now === at) return;
+    if (at >= 0 && jumped !== true) sound('fly');
     at = now;
+    ambience(all[at].dataset.color);
     all.forEach((s, k) => { s.classList.toggle('on', k === at); s.classList.toggle('past', k < at); });
     document.body.dataset.color = all[at].dataset.color;
     [...rail.children].forEach((b, k) => { if (k === at - 1) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
   };
   const scrolled = () => { tick ||= requestAnimationFrame(place); };
-  const sized = () => { measure(); world?.resize(); place(); };
-  onWorld = () => { world.resize(); measure(); place(true); world.gems(gemState()); world.map(); };
+  const sized = () => { measure(); place(); };
   // Tabbing to a card in another world takes you there.
   el.addEventListener('focusin', e => { const k = all.indexOf(e.target.closest('.world')); if (k >= 0 && k !== at) scrollTo({ top: tops[k], behavior: 'instant' }); });
   addEventListener('scroll', scrolled, { passive: true });
   addEventListener('resize', sized);
-  // Move the mouse to look around. Drag a world to turn it.
-  let held = null;
+  // Move the mouse to look around. Drag a world to turn it, or poke it to make it jump.
+  let held = null, from = 0;
   el.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse') return;
-    world?.pointer(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
     if (held !== null) { world?.turn(e.clientX - held); held = e.clientX; }
   });
-  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && e.target.classList.contains('scene')) { held = e.clientX; el.classList.add('turning'); e.preventDefault(); } });
-  const free = () => { held = null; el.classList.remove('turning'); };
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0 && e.target.classList.contains('scene')) { held = from = e.clientX; el.classList.add('turning'); e.preventDefault(); } });
+  const free = e => {
+    if (held !== null && Math.abs(e.clientX - from) < 5 && world) { world.hop(Math.max(0, at - 1)); sound('hop'); sparks(e.clientX, e.clientY, 12, 0.7); }
+    held = null; el.classList.remove('turning'); };
   addEventListener('pointerup', free);
-  leave = () => { removeEventListener('scroll', scrolled); removeEventListener('resize', sized); removeEventListener('pointerup', free); onWorld = null; world?.off(); };
+  leave = () => { removeEventListener('scroll', scrolled); removeEventListener('resize', sized); removeEventListener('pointerup', free); };
   ready = () => {
     measure();
     if (near !== null) { scrollTo(0, tops[near + 1]); near = null; }
-    if (world) onWorld(); else { place(true); loadWorld(); }
+    place(true);
+    show(w => { w.go(Math.max(0, at), !w.ready); w.map(); });
+    loadWorld();
   };
   return el;
 }
@@ -125,7 +135,11 @@ let leave = null, ready = null;
 
 function start(opts) {
   running?.stop();
-  running = session(opts);
+  const i = COLORS.indexOf(opts.color);
+  // The lesson happens inside its world. Every step looks at it from another side, and it jumps when you're right.
+  running = session({ ...opts, onStep: k => show(w => w.inside(i, k)), onRight: () => world?.hop(i) });
+  ambience(opts.color);
+  document.body.classList.add('inside');
   document.body.classList.add('in-session');
   document.body.dataset.color = opts.color;
   return running.el;
@@ -137,21 +151,16 @@ function finishView({ title, text, lesson, unit = lesson?.unit, won = true, acti
   const i = unit ? units.indexOf(unit) : -1;
   if (i >= 0) near = i;
   // The world you just played in comes back, and the gem you earned lights up on its card.
-  const show = i >= 0 && won && world;
-  const flip = lesson && !show && h('div', { class: 'flip', 'aria-hidden': 'true' }, h('div', { class: 'flip-in' }, h('div', { class: 'flip-back' }, icon('hand')), h('div', { class: 'flip-front' }, lessonCard(lesson))));
+  const over = i >= 0 && won && world;
+  const flip = lesson && !over && h('div', { class: 'flip', 'aria-hidden': 'true' }, h('div', { class: 'flip-in' }, h('div', { class: 'flip-back' }, icon('hand')), h('div', { class: 'flip-front' }, lessonCard(lesson))));
   if (flip) flip.querySelector('a').tabIndex = -1;
-  const el = h('div', { class: `finish${show ? ' over-world' : ''}`, 'data-color': unit?.color || 'marsh' }, flip, h('div', { class: 'finish-box' }, h('h1', { tabindex: '-1' }, title), h('p', {}, text),
+  const el = h('div', { class: `finish${over ? ' over-world' : ''}`, 'data-color': unit?.color || 'marsh' }, flip, h('div', { class: 'finish-box' }, h('h1', { tabindex: '-1' }, title), h('p', {}, text),
     h('p', { class: 'finish-act' }, actions || [n && link(`#/lesson/${n.id}`, 'btn big', `Next: ${n.title}`), link('#/', `btn${n ? ' quiet' : ' big'}`, 'Back to the map')])));
-  document.body.classList.toggle('on-map', !!show);
+  document.body.classList.toggle('on-map', !!over);
+  document.body.classList.toggle('inside', !over);
   document.body.dataset.color = unit?.color || 'marsh';
   main.replaceChildren(el);
-  if (show) {
-    const sized = () => world?.resize();
-    addEventListener('resize', sized);
-    leave = () => { removeEventListener('resize', sized); world?.off(); };
-    world.resize(); world.gems(gemState());
-    world.finish(i, lesson ? [unit.lessons.indexOf(lesson)] : unit.lessons.map((_, k) => k));
-  }
+  if (over) show(w => w.finish(i, lesson ? [unit.lessons.indexOf(lesson)] : unit.lessons.map((_, k) => k)));
   if (won) { sound('win'); sparks(innerWidth * 0.3, innerHeight * 0.5, 40, 1.15); sparks(innerWidth * 0.7, innerHeight * 0.5, 40, 1.15); }
   scrollTo(0, 0);
   el.querySelector('h1').focus({ preventScroll: true });
@@ -285,7 +294,8 @@ function route() {
     : page === 'practice' ? practicePage(a) : page === 'words' ? wordsPage() : page === 'lookup' ? lookupPage() : page === 'first-game' ? guidePage() : missing();
   main.replaceChildren(el);
   document.body.classList.toggle('on-map', page === '');
-  if (!running && page !== '') document.body.dataset.color = PAGE_COLORS[page] || 'gold';
+  document.body.classList.toggle('inside', page !== '');
+  if (!running && page !== '') { const c = PAGE_COLORS[page] || 'gold'; document.body.dataset.color = c; ambience(c); show(w => w.inside(COLORS.indexOf(c), 0)); }
   document.querySelectorAll('.site nav a').forEach(x => { if (x.getAttribute('href') === `#/${page}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   if (near === null || page !== '') scrollTo(0, 0);
   ready?.();
@@ -293,10 +303,10 @@ function route() {
   if (!first) { const t = main.querySelector('.on h1, .on h2') || main.querySelector('h1'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
   first = false;
   if (page === 'lesson') warm();
-  // Get the map ready while somebody is in a lesson, so it's there when they finish.
-  if (running) setTimeout(loadWorld, 1500);
+  if (page !== '') setTimeout(loadWorld, 350);
 }
 addEventListener('hashchange', route);
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') world?.pointer(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); });
 
 // Lessons done, days in a row, and the sound switch
 function hud() {

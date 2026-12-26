@@ -10,7 +10,7 @@ Plain HTML, CSS and JavaScript with no build step. A push to `main` publishes th
 - `js/words.js`: the word list.
 - `js/cards.js` and `img/cards/`: the cards used in the lessons, from Scryfall.
 - `js/exercises.js` and `js/session.js`: how questions work and how a lesson runs.
-- `js/world.js`: the 3D map, its camera and skies. `js/lands.js` builds the eight worlds out of simple shapes.
+- `js/world.js`: the 3D map, its camera, skies and weather. Lessons and pages run inside it, with the camera down in one world. `js/lands.js` builds the eight worlds out of simple shapes.
 - `js/hand.js`: the hand of lesson cards you play from. `js/fx.js`: sound and sparks.
 - `img/icons/`: the painted pieces on the lesson cards, rendered from the drawings in `js/dom.js`.
 - `js/vendor/`: Three.js, and how to rebuild it.

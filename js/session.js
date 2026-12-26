@@ -2,20 +2,20 @@
 import { h, rich, icon } from './dom.js';
 import { make } from './exercises.js';
 import * as store from './store.js';
-import { sound, sparksAt, sparks, calm } from './fx.js';
+import { sound, ambience, sparksAt, sparks, calm } from './fx.js';
 
 export function soundButton() {
-  const b = h('button', { type: 'button', class: 'mute', onclick: () => { store.setSound(!store.soundOn()); draw(); sound('tap'); } });
+  const b = h('button', { type: 'button', class: 'mute', onclick: () => { store.setSound(!store.soundOn()); ambience(); draw(); sound('tap'); } });
   const draw = () => { b.replaceChildren(icon(store.soundOn() ? 'sound' : 'mute')); b.setAttribute('aria-label', store.soundOn() ? 'Turn sound off' : 'Turn sound on'); };
   draw();
   return b;
 }
 
-export function session({ steps, color, onLeave, onDone, retry = true }) {
+export function session({ steps, color, onLeave, onDone, onStep, onRight, retry = true }) {
   const queue = [...steps];
   const total = steps.length;
   const missed = new Set();
-  let passed = 0, cur = null, state = 'answer', run = 0;
+  let passed = 0, cur = null, state = 'answer', run = 0, shown = 0;
 
   // One gem for each step. They light up as you get through the lesson.
   const gems = steps.map(() => h('span', {}));
@@ -41,6 +41,7 @@ export function session({ steps, color, onLeave, onDone, retry = true }) {
     go.disabled = !cur.ready();
     go.hidden = !!cur.auto;
     progress();
+    onStep?.(shown++);
     const dealt = stage.querySelectorAll('.row-cards > *, .big-card, .land');
     dealt.forEach((c, i) => c.style.setProperty('--i', i));
     if (dealt.length) sound('deal', dealt.length);
@@ -67,6 +68,7 @@ export function session({ steps, color, onLeave, onDone, retry = true }) {
       go.focus({ preventScroll: true });
       sound(state, run);
       if (ok) {
+        onRight?.();
         const hits = stage.querySelectorAll('.good');
         if (hits.length && hits.length < 5) hits.forEach(x => sparksAt(x, Math.ceil(26 / hits.length))); else sparks(innerWidth / 2, innerHeight * 0.55, 30);
       } else if (!calm.matches) stage.animate([0, -9, 8, -5, 3, 0].map(x => ({ transform: `translateX(${x}px)` })), 340);

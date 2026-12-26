@@ -20,6 +20,8 @@ const swish = (at, len, vol, f0, f1) => {
 const SOUNDS = {
   tap: () => { swish(0, 0.05, 0.16, 2400, 1200); tone(420, 0, 0.06, { vol: 0.04 }); },
   mana: () => { tone(660, 0, 0.12, { type: 'sine', vol: 0.09, to: 990 }); swish(0, 0.07, 0.1, 1800, 700); },
+  fly: () => { swish(0, 0.75, 0.13, 260, 1500); },
+  hop: () => { tone(280, 0, 0.16, { type: 'sine', vol: 0.12, to: 520 }); },
   play: () => { swish(0, 0.28, 0.26, 500, 3600); tone(196, 0.24, 0.5, { vol: 0.1 }); tone(294, 0.28, 0.5, { vol: 0.08 }); },
   deal: n => { for (let i = 0; i < Math.min(n, 7); i++) swish(i * 0.06, 0.06, 0.1, 3000, 1400); },
   right: n => { const k = 2 ** (Math.min(n, 7) / 12); [523, 659, 784].forEach((f, i) => tone(f * k, i * 0.07, 0.26, { vol: 0.1 })); },
@@ -30,6 +32,28 @@ export function sound(name, arg) {
   if (!store.soundOn()) return;
   try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); SOUNDS[name](arg); } catch { /* no sound on this device */ }
 }
+
+// A quiet bed of sound for each world: filtered noise that swells like wind, waves or a volcano.
+// [filter, frequency, sharpness, loudness, swells per second]
+const BEDS = { gold: ['bandpass', 520, 0.5, 0.05, 0.11], forest: ['bandpass', 1500, 0.6, 0.034, 0.16], sea: ['lowpass', 620, 0.4, 0.066, 0.14], dusk: ['bandpass', 380, 0.9, 0.076, 0.09], ember: ['lowpass', 170, 0.7, 0.12, 0.21], marsh: ['bandpass', 300, 1.6, 0.11, 0.13], storm: ['bandpass', 780, 0.8, 0.05, 0.19], night: ['lowpass', 320, 0.4, 0.1, 0.07] };
+let bed = null, place = null;
+function hush() { if (!bed) return; const { g, s, l } = bed, t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.4); s.stop(t + 2.5); l.stop(t + 2.5); bed = null; }
+export function ambience(world = place) {
+  place = world;
+  // Browsers only allow sound after the first tap or key press.
+  if (!ac || !store.soundOn() || !BEDS[place]) { hush(); return; }
+  if (bed?.of === place) return;
+  hush();
+  swish(0, 0.01, 0.0001, 400, 400);
+  const [type, f, q, vol, rate] = BEDS[place], t = ac.currentTime, s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), d = ac.createGain();
+  s.buffer = hiss; s.loop = true; s.playbackRate.value = 0.6; b.type = type; b.frequency.value = f; b.Q.value = q;
+  g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(vol, t, 1.2); l.frequency.value = rate; d.gain.value = vol * 0.55;
+  l.connect(d).connect(g.gain); s.connect(b).connect(g).connect(ac.destination); s.start(); l.start();
+  bed = { of: place, g, s, l };
+}
+const wakeUp = () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); ambience(); } catch { /* no sound on this device */ } };
+for (const e of ['pointerup', 'keydown']) addEventListener(e, wakeUp, { once: true });
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
 // Sparks: little cards, drops and gems in the five colors of mana.
 const COLORS = ['#fff3c4', '#38bdff', '#7a4bff', '#ff5a33', '#35cf6b', '#ffd23f'];
