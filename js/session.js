@@ -5,11 +5,16 @@ import { cast } from './figures.js';
 import * as store from './store.js';
 import { sound, ambience, sparksAt, sparks, calm } from './fx.js';
 
-export function soundButton() {
-  const b = h('button', { type: 'button', class: 'mute', onclick: () => { store.setSound(!store.soundOn()); ambience(); draw(); sound('tap'); } });
-  const draw = () => { b.replaceChildren(icon(store.soundOn() ? 'sound' : 'mute')); b.setAttribute('aria-label', store.soundOn() ? 'Turn sound off' : 'Turn sound on'); };
+// Two switches: one for the music, and one for everything you can hear.
+export function soundButtons() {
+  const make = (is, set, on, off, what) => {
+    const b = h('button', { type: 'button', class: 'mute', onclick: () => { set(!is()); ambience(); draw(); sound('tap'); } });
+    return [b, () => { b.replaceChildren(icon(is() ? on : off)); b.title = `Turn ${what} ${is() ? 'off' : 'on'}`; b.setAttribute('aria-label', b.title); }];
+  };
+  const both = [make(store.musicOn, store.setMusic, 'music', 'nomusic', 'music'), make(store.soundOn, store.setSound, 'sound', 'mute', 'all sound')];
+  const draw = () => both.forEach(([, d]) => d());
   draw();
-  return b;
+  return both.map(([b]) => b);
 }
 
 export function session({ steps, color, onLeave, onDone, onStep, onRight, retry = true, track = true }) {
@@ -28,7 +33,7 @@ export function session({ steps, color, onLeave, onDone, onStep, onRight, retry 
   const foot = h('div', { class: 'foot' }, h('div', { class: 'foot-in' }, back, note, go));
   const beat = () => { back.hidden = !cur.first || cur.first(); };
   const el = h('div', { class: 'session', 'data-color': color },
-    h('div', { class: 'top' }, h('button', { type: 'button', class: 'x', 'aria-label': 'Leave', onclick: onLeave }, icon('close')), bar, soundButton()), stage, foot);
+    h('div', { class: 'top' }, h('button', { type: 'button', class: 'x', 'aria-label': 'Leave', onclick: onLeave }, icon('close')), bar, soundButtons()), stage, foot);
 
   function progress() { gems.forEach((g, i) => { g.className = i < passed ? 'on' : i === passed ? 'now' : ''; }); bar.setAttribute('aria-valuenow', passed); }
 

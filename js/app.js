@@ -2,7 +2,7 @@ import { units, lessons, lessonById, stepById, questions } from './course/index.
 import { welcome } from './course/welcome.js';
 import { words } from './words.js';
 import { h, rich, icon, piece, zoom, shuffle } from './dom.js';
-import { session, soundButton } from './session.js';
+import { session, soundButtons } from './session.js';
 import { hand } from './hand.js';
 import { cast } from './figures.js';
 import { sound, sparks, ambience } from './fx.js';
@@ -103,7 +103,7 @@ function home() {
     if (now === at) return;
     if (at >= 0 && jumped !== true) sound('fly');
     at = now;
-    ambience(all[at].dataset.color);
+    ambience(all[at].dataset.color, false);
     all.forEach((s, k) => { s.classList.toggle('on', k === at); s.classList.toggle('past', k < at); });
     document.body.dataset.color = all[at].dataset.color;
     [...rail.children].forEach((b, k) => { if (k === at - 1) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
@@ -141,7 +141,7 @@ function start(opts) {
   const i = COLORS.indexOf(opts.color);
   // The lesson happens inside its world. Every step looks at it from another side, and it jumps when you're right.
   running = session({ ...opts, onStep: k => show(w => w.inside(i, k)), onRight: () => world?.hop(i) });
-  ambience(opts.color);
+  ambience(opts.color, true);
   document.body.classList.add('inside');
   document.body.classList.add('in-session');
   document.body.dataset.color = opts.color;
@@ -310,7 +310,7 @@ function route() {
   main.replaceChildren(el);
   document.body.classList.toggle('on-map', page === '');
   document.body.classList.toggle('inside', page !== '');
-  if (!running && page !== '') { const c = PAGE_COLORS[page] || 'gold'; document.body.dataset.color = c; ambience(c); show(w => w.inside(COLORS.indexOf(c), 0)); }
+  if (!running && page !== '') { const c = PAGE_COLORS[page] || 'gold'; document.body.dataset.color = c; ambience(c, true); show(w => w.inside(COLORS.indexOf(c), 0)); }
   document.querySelectorAll('.site nav a').forEach(x => { if (x.getAttribute('href') === `#/${page}`) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   if (near === null || page !== '') scrollTo(0, 0);
   ready?.();
@@ -323,12 +323,12 @@ function route() {
 addEventListener('hashchange', route);
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') world?.pointer(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); });
 
-// Lessons done, days in a row, and the sound switch
+// Lessons done, days in a row, and the sound switches
 function hud() {
   const s = store.streak();
   document.querySelector('#hud').replaceChildren(...[
     h('span', { class: 'stat', title: 'Lessons done' }, icon('gem'), h('b', {}, String(store.doneCount())), h('span', { class: 'sr' }, plural(store.doneCount(), 'lesson done', 'lessons done'))),
-    s > 0 && h('span', { class: 'stat', title: 'Days in a row' }, icon('flame'), h('b', {}, String(s)), h('span', { class: 'sr' }, plural(s, 'day', 'days in a row'))), soundButton()].filter(Boolean));
+    s > 0 && h('span', { class: 'stat', title: 'Days in a row' }, icon('flame'), h('b', {}, String(s)), h('span', { class: 'sr' }, plural(s, 'day', 'days in a row'))), ...soundButtons()].filter(Boolean));
 }
 
 document.querySelector('#reset').addEventListener('click', () => {

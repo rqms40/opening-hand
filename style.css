@@ -559,7 +559,9 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .logo-word { font-size: 1.3rem; }
   .logo-word span { -webkit-text-stroke-width: 5px; text-shadow: 0 2px 0 var(--ink), 0 3px 0 var(--ink); }
   .bar { padding: 0 .3rem 0 .5rem; border-radius: 14px; }
-  .hud { padding: 0; border: 0; }
+  .hud { padding: 0; border: 0; gap: 0; }
+  .hud .stat { padding-inline: .25rem; }
+  .hud .mute { width: 2.4rem; }
   .site nav { position: fixed; z-index: 5; inset: auto 0 0; background: var(--ink); color: #fff; --on: #fff; padding: .3rem .3rem max(.3rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; }
   .site nav a { flex-direction: column; gap: .15rem; padding: .4rem .1rem; font-size: .84rem; min-height: 3.4rem; justify-content: center; text-align: center; line-height: 1.1; }
   .site nav a[aria-current] { background: #ffd23f; color: var(--ink); }
@@ -625,6 +627,8 @@ footer { position: relative; z-index: 2; background: #140b3d; color: #d9d0ff; --
   .side-card .tile { flex-direction: row; align-items: center; }
   .side-card .tile-img { width: min(5rem, calc(var(--h) * 0.14)); flex: none; }
 }
+/* The smallest phones and tablets: the cards alone are the logo, so the counts and switches fit. */
+@media (max-width: 22.99rem), (min-width: 48rem) and (max-width: 59.99rem) { .on-map .logo-word, .logo-word { display: none; } }
 @media (max-width: 80rem) and (min-width: 48rem) { .next-world { padding: .5rem .7rem; } .next-world > span:not(.chip) { display: none; } }
 @media (max-height: 34rem) and (min-width: 48rem) { .scene { padding-top: 4.6rem; } .land-copy > p:not(.land-act):not(.land-got) { display: none; } .hand { margin-right: 4rem; padding-bottom: .8rem; } .next-world { display: none; } .rail { display: none; } }
 @media (max-height: 30rem) and (min-width: 40rem) {

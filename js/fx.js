@@ -1,5 +1,6 @@
-// Sound and sparks. Sounds are made on the spot, so there are no files to load.
+// Sound and sparks. Sounds are made on the spot, so there are no files to load. The music is in music.js.
 import * as store from './store.js';
+import { music } from './music.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let ac = null;
@@ -24,7 +25,8 @@ const SOUNDS = {
   hop: () => { tone(280, 0, 0.16, { type: 'sine', vol: 0.12, to: 520 }); },
   play: () => { swish(0, 0.28, 0.26, 500, 3600); tone(196, 0.24, 0.5, { vol: 0.1 }); tone(294, 0.28, 0.5, { vol: 0.08 }); },
   deal: n => { for (let i = 0; i < Math.min(n, 7); i++) swish(i * 0.06, 0.06, 0.1, 3000, 1400); },
-  right: n => { const k = 2 ** (Math.min(n, 7) / 12); [523, 659, 784].forEach((f, i) => tone(f * k, i * 0.07, 0.26, { vol: 0.1 })); },
+  // Each right answer in a row starts one note higher. White notes only, so it fits the music.
+  right: n => { const c = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319], k = Math.min(n, 6) - 1; [0, 2, 4].forEach((d, i) => tone(c[k + d], i * 0.07, 0.26, { vol: 0.1 })); },
   wrong: () => { tone(196, 0, 0.2, { type: 'sawtooth', vol: 0.045, to: 147 }); tone(147, 0.12, 0.26, { type: 'sawtooth', vol: 0.045, to: 110 }); },
   win: () => { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, i === 4 ? 0.8 : 0.3, { vol: 0.11 })); [523, 659, 784].forEach(f => tone(f, 0.45, 0.9, { type: 'sine', vol: 0.06 })); },
 };
@@ -36,11 +38,13 @@ export function sound(name, arg) {
 // A quiet bed of sound for each world: filtered noise that swells like wind, waves or a volcano.
 // [filter, frequency, sharpness, loudness, swells per second]
 const BEDS = { gold: ['bandpass', 520, 0.5, 0.05, 0.11], forest: ['bandpass', 1500, 0.6, 0.034, 0.16], sea: ['lowpass', 620, 0.4, 0.066, 0.14], dusk: ['bandpass', 380, 0.9, 0.076, 0.09], ember: ['lowpass', 170, 0.7, 0.12, 0.21], marsh: ['bandpass', 300, 1.6, 0.11, 0.13], storm: ['bandpass', 780, 0.8, 0.05, 0.19], night: ['lowpass', 320, 0.4, 0.1, 0.07] };
-let bed = null, place = null;
+let bed = null, place = null, low = false;
 function hush() { if (!bed) return; const { g, s, l } = bed, t = ac.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.4); s.stop(t + 2.5); l.stop(t + 2.5); bed = null; }
-export function ambience(world = place) {
-  place = world;
+// Plays a world's air and its music. Lessons are quiet, for reading.
+export function ambience(world = place, quiet = low) {
+  place = world; low = quiet;
   // Browsers only allow sound after the first tap or key press.
+  music(ac, store.musicOn() && BEDS[place] ? place : null, low);
   if (!ac || !store.soundOn() || !BEDS[place]) { hush(); return; }
   if (bed?.of === place) return;
   hush();
@@ -51,6 +55,8 @@ export function ambience(world = place) {
   l.connect(d).connect(g.gain); s.connect(b).connect(g).connect(ac.destination); s.start(); l.start();
   bed = { of: place, g, s, l };
 }
+// Play alongside whatever the phone is already playing, and follow its silent switch.
+try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* not in this browser */ }
 const wakeUp = () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') ac.resume(); ambience(); } catch { /* no sound on this device */ } };
 for (const e of ['pointerup', 'keydown']) addEventListener(e, wakeUp, { once: true });
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
